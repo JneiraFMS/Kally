@@ -191,6 +191,34 @@ func TestInputCustomReadOnlySingleClass(t *testing.T) {
 	}
 }
 
+// TestInputCustomSelect : un champ select rend ses options et marque la
+// valeur courante selected ; le label reste relié au champ.
+func TestInputCustomSelect(t *testing.T) {
+	html := renderHTML(t, InputCustom(ChampFormulaire{
+		Nom:    "kind",
+		Type:   "select",
+		Label:  "Type",
+		Valeur: "resolu",
+		Choix: []Choix{
+			{Valeur: "note", Libelle: "Note"},
+			{Valeur: "resolu", Libelle: "Résolu"},
+		},
+	}))
+	for _, want := range []string{
+		`<select`,
+		`name="kind"`,
+		`id="field-kind"`,
+		`<option value="note"`,
+		`<option value="resolu" selected`,
+		`Résolu`,
+		`<label for="field-kind"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("select sans %q:\n%s", want, html)
+		}
+	}
+}
+
 // TestInputCustomHasFieldMessageSlot : chaque champ porte son emplacement de
 // message de validation (data-field-message-for="field-<nom>", aria-live),
 // rempli par uiActionsScript quand le champ reçoit .field-error.

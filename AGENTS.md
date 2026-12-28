@@ -101,9 +101,10 @@ The current implementation keeps those boundaries in these packages:
 ```text
 internal/domain/kb                          # KB entity and domain rules (tags, graph, wiki links)
 internal/domain/wikilink                    # [[cible]] grammar and extraction (pure, no HTML/storage)
-internal/domain/journal                     # journal entry (free markdown, dated — Logseq)
+internal/domain/journal                     # journal day/items (time, kind, KB link, markdown; dated — Logseq)
 internal/domain/media                       # pasted-image rules (formats, size, content-addressed names)
 internal/kbfile                             # canonical KB file format codec (Serialize/Parse, shared by server repo and local library)
+internal/journalfile                        # canonical journal file codec (legacy raw + structured v1, round-trip exact)
 internal/application/usecases                # KBService, JournalService and MediaService orchestration
 internal/application/dto                     # application input/output models
 internal/application/ports/{inbound,outbound} # application contracts
@@ -113,13 +114,28 @@ html/pages                                   # HTML presentation adapter (incl. 
 main.go                                      # dependency composition root
 ```
 
-The journal is a **distinct domain** from KB: one entry per day, free
-markdown content, no ID/tags (the date is the identity, `YYYY-MM-DD`).
-Journal files live in the same `data/kb/` directory under the naming
-convention `journal-<date>.md`, owned by `MDJournalRepository`; the KB
-repository ignores them (index/journal exclusion, no migration). Journal
-routes: `GET /journal`, `GET /journal/new`, `POST /journal`,
-`GET /journal/{date}`, `GET /journal/{date}/edit`, `POST /journal/edit`,
+The journal is a **distinct domain** from KB: each day (`YYYY-MM-DD`,
+the identity) holds one or more items `{Time, Kind, KBLink, Content}`.
+`Kind` is `note`, `resolu` or `a_suivre`; `Time` is `HH:MM` (empty when
+unknown); `KBLink` is an optional KB ID validated by the domain; `Content`
+is free markdown. A day with a single bare `note` item (`Time == ""`,
+`KBLink == ""`) is the **legacy** shape: it serializes as raw markdown
+and its file is never rewritten or migrated as long as it stays a simple
+note. Journal files live in the same `data/kb/` directory under the
+naming convention `journal-<date>.md`, owned by `MDJournalRepository`;
+the KB repository ignores them (index/journal exclusion, no migration).
+The codec `internal/journalfile` (`Parse`/`Serialize`) handles both
+shapes: legacy raw markdown is read as-is, structured days use the
+additive v1 header `<!-- kally-journal:1 -->` and one marker line per
+item `<!-- kally-entry: {"time":"09:30","kind":"resolu","kb":"KB-0001"} -->`,
+with user lines starting with `<!-- kally-` escaped by a leading
+backslash; a corrupted header falls back to legacy raw content. Round-trip
+preserves exact user line endings. Journal routes: `GET /journal`,
+`GET /journal/new`, `POST /journal`, `POST /journal/entry` (inline
+composer: server clock sets the hour, KB choices and known IDs come from
+`KBRepository`), `GET /journal/{date}`, `GET /journal/{date}/edit`
+(legacy field or structured multi-entry form with `structured=1`,
+`item_count`, `item_<i>_{time,kind,kb,content}`), `POST /journal/edit`,
 `POST /journal/delete`.
 
 Persistence formats and filesystem access belong in adapters; domain packages
@@ -161,13 +177,20 @@ d'alias). `Erreur` reste une trace brute, jamais liée.
   pool d'instances `Markdown` et sa sûreté en concurrence. Une cible absente
   devient un **lien mort** (`a.wikilink-missing`) ouvrant le formulaire de
   création prérempli (`GET /kb/new?id=...`).
-- Graphe global (`html/pages/kb_graph.go`) : `mergedEdges` fusionne arêtes de
-  tags et arêtes de liens explicites en une paire unique ; une arête liée
-  porte `kg-edge kg-edge-link` (accentuée) et un tooltip qui mentionne le
-  lien et/ou les tags partagés. La fiche détail n'embarque plus de
-  mini-graphe : la section « KB liées » et le graphe global suffisent.
-- Les liens wiki du journal restent hors périmètre (rétroliens non
-  calculés) ; ils peuvent s'afficher comme liens simples sans résolution.
+- Graphe global (topologie `internal/domain/kb/kbgraph.go`, rendu
+  `html/pages/kb_graph.go`) : `BuildGraph(kbs)` produit des nœuds KB
+  (point), Tag (losange) et T-code (carré, sections Notes + Résolution
+  uniquement, dérivés par `kb.KBTCodes`), avec arêtes KB–Tag, KB–T-code et
+  liens `[[...]]` KB–KB pointillés (`kg-edge-link`). Les tags partagés ne
+  créent plus d'arête directe KB–KB (ils passent par leur nœud Tag). Le
+  panneau « Inspection du graphe » résume compteurs/aide/détail
+  (`aria-live`) ; les contrôles (bascules Tags/T-codes, zoom ± /
+  Réinitialiser) sont masqués sans JS et révélés par le script. La fiche
+  détail n'embarque plus de mini-graphe : la section « KB liées » et le
+  graphe global suffisent.
+- Les liens wiki du journal sont résolus côté serveur via `KnownIDs`
+  (même rendu goldmark que les KB, liens morts inclus) ; les rétroliens du
+  journal ne sont pas calculés.
 
 ### Drawer latéral + métadonnées dérivées (présentation console)
 
@@ -179,10 +202,11 @@ vue tableau dense optionnelle et un **drawer slide-over** pour le détail.
   (`kb.KB`, alimenté par `os.Stat` dans `md_repository.go` — rien n'est
   sérialisé dans le .md, zéro ⇔ date masquée) ; `moduleSAP(tags)` (tag
   court alphabétique 2-4 lettres → « SAP MM », tag « sap »/projet ignoré) ;
-  `extractTCodes(text)` (RE2 sans lookahead → frontières vérifiées par
-  `tCodeAtBoundary`, tolère le préfixe `/n`, déduplique, borne à 3) ;
-  `kBTcodes(k)` extrait des sections Notes + Résolution uniquement (la
-  trace `Erreur` reste brute, jamais liée).
+  `extractTCodes(text)` délègue à `kb.ExtractTCodes` (`internal/domain/kb/tcodes.go`,
+  RE2 sans lookahead → frontières vérifiées par `tCodeAtBoundary`, tolère
+  le préfixe `/n`, déduplique, borne à 3) ; `kBTcodes(k)` délègue à
+  `kb.KBTCodes` (sections Notes + Résolution uniquement, la trace `Erreur`
+  reste brute, jamais liée).
 - **Vue tableau dense** (`html/pages/kb_table.go`) : cachée par défaut,
   bascule client via `data-view-target` + boutons/icônes (aria-pressed,
   `localStorage grz-view`, script `viewToggleScript`). Les deux vues
@@ -335,9 +359,10 @@ porte `data-fuzzy` et déclare ses acolytes sur lui-même
   (grille d'accueil) — sans lui la liste conserve son ordre (journal).
 
 Utilisé par l'accueil (cartes KB, `searchText` = ID + 1ʳᵉ ligne de l'erreur
-+ tags) et le journal (`journalSearchKey` = date brute + date FR + 3
-premières lignes non vides de la note). Rendu seulement quand il y a
-quelque chose à filtrer (progressive enhancement).
++ tags) et le journal (`journalSearchKey` = date brute + date FR + pour
+une note legacy les 3 premières lignes non vides, et pour un jour enrichi
+heure, type en clair, KB liée et le début de chaque entrée). Rendu
+seulement quand il y a quelque chose à filtrer (progressive enhancement).
 
 ### Images collées
 
@@ -1258,11 +1283,16 @@ simulées.
   région accessible `#grz-toasts` (`toastRegion()`, `role="status"`,
   `aria-live="polite"`).
 - **Journal & graphe** : journal avec `Nouvelle entrée`, carte
-  `Aujourd'hui` + `<time>` `tabular-nums`, lignes `<time>` + hover ;
-  graphe avec légende visuelle (point KB, tag partagé, lien explicite) et
-  état vide avec CTA.
-- **Backlog B** (hors périmètre front-only, non simulé) : composeur journal
-  enrichi + persistance (heure/type/KB liée), nœuds Tag/T-code + panneau
-  d'inspection + contrôles du graphe, statistiques serveur. Voir
-  `docs/plan-nord.md`.
+  `Aujourd'hui` + `<time>` `tabular-nums`, composeur inline (contenu
+  markdown + collage d'images, type, KB liée), entrées enrichies groupées
+  par date (heure `tabular-nums`, badge de type coloré + icône, KB liée
+  cliquable) et notes legacy compactes sans badge superflu ; graphe avec
+  légende visuelle (point KB, losange tag, carré T-code, filet, pointillé
+  de lien explicite), panneau « Inspection du graphe », contrôles
+  Tags/T-codes + zoom et état vide avec CTA.
+- **Backlog B livré** : composeur journal enrichi + persistance
+  (heure/type/KB liée, format v1 additif compatible legacy), liens wiki
+  du journal résolus, graphe Tag/T-code + inspection + contrôles. Restent
+  hors périmètre : rétroliens du journal, statistiques serveur dédiées,
+  revue visuelle dark/light. Voir `docs/plan-nord.md`.
 

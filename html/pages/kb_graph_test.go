@@ -84,9 +84,9 @@ func TestPageKBGraphHitTargets(t *testing.T) {
 	}
 }
 
-// TestPageKBGraphEdgeHighlight : les arêtes sont associées à leurs deux KB
-// (data-a/data-b) et un script les met en surbrillance au survol d'un nœud
-// (classe kg-hot accentuée dans la feuille SVG).
+// TestPageKBGraphEdgeHighlight : les arêtes relient KB et Tag/T-code (ou KB
+// et KB pour un lien explicite) via data-a/data-b, et un script les met en
+// surbrillance au survol/sélection d'un nœud (classe kg-hot).
 func TestPageKBGraphEdgeHighlight(t *testing.T) {
 	kbs := []kb.KB{
 		mustCardKB(t, "KB06644754", "cc_flow"),
@@ -94,17 +94,94 @@ func TestPageKBGraphEdgeHighlight(t *testing.T) {
 	}
 	html := renderedPage(t, PageKBGraph("/kb/graph", kbs))
 
-	if !strings.Contains(html, `data-a="KB06644754"`) || !strings.Contains(html, `data-b="KB22547"`) {
-		t.Errorf("arêtes sans data-a/data-b : le surlignage est impossible:\n%s", html)
+	for _, want := range []string{
+		`data-a="KB06644754"`,
+		`data-b="tag:cc_flow"`,
+		`data-edge-kind="tag"`,
+		`data-id="KB06644754"`,
+		`data-id="tag:cc_flow"`,
+		"kg-hot",
+		"kg-highlight-js",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("graphe sans %q:\n%s", want, html)
+		}
 	}
-	if !strings.Contains(html, "kg-hot") {
-		t.Errorf("règle CSS kg-hot (surlignage arêtes) manquante")
+	// Les tags partagés passent par un nœud Tag : plus d'arête directe KB–KB.
+	if strings.Contains(html, `data-a="KB06644754" data-b="KB22547"`) {
+		t.Errorf("le graphe garde une arête directe KB–KB de tag")
 	}
-	if !strings.Contains(html, `data-id="KB06644754"`) {
-		t.Errorf("nœuds sans data-id : le surlignage ne peut pas cibler le nœud survolé")
+}
+
+// TestPageKBGraphNodesAndEdges : nœuds Tag (losange) et T-code (carré) avec
+// leurs arêtes KB–Tag / KB–T-code, liens [[...]] pointillés directs entre KB,
+// et attributs d'inspection (data-node-kind, data-detail).
+func TestPageKBGraphNodesAndEdges(t *testing.T) {
+	a := mustCardKB(t, "KB-A", "cc_flow")
+	b, err := kb.NewKB("KB-B", "erreur B", "voir [[KB-A]] et /nME22N", "utiliser MM02", "cc_flow")
+	if err != nil {
+		t.Fatalf("NewKB(): %v", err)
 	}
-	if !strings.Contains(html, "kg-highlight-js") {
-		t.Errorf("script de surlignage manquant")
+	html := renderedPage(t, PageKBGraph("/kb/graph", []kb.KB{a, b}))
+
+	for _, want := range []string{
+		`data-id="tag:cc_flow"`,
+		`data-node-kind="tag"`,
+		`class="kg-diamond"`,
+		`data-id="tcode:ME22N"`,
+		`data-node-kind="tcode"`,
+		`class="kg-square"`,
+		`data-b="tcode:ME22N"`,
+		`data-edge-kind="tcode"`,
+		`data-a="KB-A"`,
+		`data-b="KB-B"`,
+		`data-edge-kind="link"`,
+		"kg-edge-link",
+		"Tag cc_flow — 2 KB : KB-A, KB-B",
+		"T-code ME22N — 1 KB : KB-B",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("graphe étendu sans %q:\n%s", want, html)
+		}
+	}
+}
+
+// TestPageKBGraphInspectionAndControls : panneau « Inspection du graphe »
+// (compteurs, aide, détail aria-live) et contrôles (bascules Tags/T-codes,
+// zoom ±/Réinitialiser) masqués sans JS (classe hidden) puis révélés par le
+// script.
+func TestPageKBGraphInspectionAndControls(t *testing.T) {
+	a := mustCardKB(t, "KB-A", "cc_flow")
+	b, err := kb.NewKB("KB-B", "erreur B", "voir [[KB-A]] et /nME22N", "", "cc_flow")
+	if err != nil {
+		t.Fatalf("NewKB(): %v", err)
+	}
+	html := renderedPage(t, PageKBGraph("/kb/graph", []kb.KB{a, b}))
+
+	for _, want := range []string{
+		"Inspection du graphe",
+		"2 KB · 1 tags · 1 T-codes · 1 liens",
+		`id="kg-inspection-detail"`,
+		`aria-live="polite"`,
+		`id="kg-controls"`,
+		`class="hidden"`,
+		`data-kg-toggle="tag"`,
+		`data-kg-toggle="tcode"`,
+		`data-kg-zoom="in"`,
+		`data-kg-zoom="out"`,
+		`data-kg-zoom="reset"`,
+		"Réinitialiser",
+		`controls.classList.remove("hidden")`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("inspection/contrôles sans %q:\n%s", want, html)
+		}
+	}
+	// Les nœuds Tag/T-code sont des cibles d'inspection accessibles.
+	for _, want := range []string{`role="button"`, `tabindex="0"`, `aria-label="Inspecter le tag cc_flow"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("nœuds d'inspection sans %q", want)
+		}
 	}
 }
 

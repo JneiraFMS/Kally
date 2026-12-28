@@ -8,14 +8,27 @@ import (
 	domainjournal "grz/internal/domain/journal"
 )
 
-// mustEntry construit une entrée valide pour les tests.
-func mustEntry(t *testing.T, date, content string) domainjournal.Entry {
+// mustDay construit une journée legacy valide pour les tests.
+func mustDay(t *testing.T, date, content string) domainjournal.Day {
 	t.Helper()
-	entry, err := domainjournal.New(date, content)
+	day, err := domainjournal.NewDay(date, []domainjournal.Item{
+		{Kind: domainjournal.KindNote, Content: content},
+	})
 	if err != nil {
-		t.Fatalf("New(%q): %v", date, err)
+		t.Fatalf("NewDay(%q): %v", date, err)
 	}
-	return entry
+	return day
+}
+
+// mustStructuredDay construit une journée enrichie (plusieurs entrées avec
+// métadonnées) pour les tests.
+func mustStructuredDay(t *testing.T, date string, items ...domainjournal.Item) domainjournal.Day {
+	t.Helper()
+	day, err := domainjournal.NewDay(date, items)
+	if err != nil {
+		t.Fatalf("NewDay(%q): %v", date, err)
+	}
+	return day
 }
 
 // TestPageJournalNoteDuJour : la note du jour — bouton de création quand
@@ -46,13 +59,13 @@ func TestPageJournalNoteDuJour(t *testing.T) {
 	}
 }
 
-// TestPageJournalEntreesRecentesDAboard : les entrées du journal sont listées
+// TestPageJournalEntreesRecentesDAvboard : les entrées du journal sont listées
 // dans l'ordre fourni (plus récentes d'abord, préparé par le service), avec
 // un extrait de leur markdown libre.
 func TestPageJournalEntreesRecentesDavboard(t *testing.T) {
-	entries := []domainjournal.Entry{
-		mustEntry(t, "2026-11-03", "note recente"),
-		mustEntry(t, "2026-01-15", "note ancienne"),
+	entries := []domainjournal.Day{
+		mustDay(t, "2026-11-03", "note recente"),
+		mustDay(t, "2026-01-15", "note ancienne"),
 	}
 
 	html := renderedPage(t, PageJournal("/", dto.JournalPage{Entries: entries}))
@@ -77,9 +90,9 @@ func TestPageJournalEntreesRecentesDavboard(t *testing.T) {
 // TestPageJournalSearchBar : la liste d'entrées porte la barre de fuzzy
 // partagée (attributs déclaratifs data-fuzzy-*) : champ, compteur, état
 // « aucun résultat », index data-search par ligne et script client. Sans
-// aucune entrée, ni barre ni état vide ne sont rendus.
+// aucune entrée, ni barre ni script ne sont rendus.
 func TestPageJournalSearchBar(t *testing.T) {
-	entries := []domainjournal.Entry{mustEntry(t, "2026-11-03", "note recente")}
+	entries := []domainjournal.Day{mustDay(t, "2026-11-03", "note recente")}
 	html := renderedPage(t, PageJournal("/", dto.JournalPage{Entries: entries}))
 
 	for _, want := range []string{
@@ -97,7 +110,7 @@ func TestPageJournalSearchBar(t *testing.T) {
 		}
 	}
 
-	// Sans entrée : progressive enhancement inutile, ni barre ni état vide.
+	// Sans entrée : progressive enhancement inutile, ni barre ni script.
 	empty := renderedPage(t, PageJournal("/", dto.JournalPage{}))
 	if strings.Contains(empty, "journal-search") || strings.Contains(empty, "grz-fuzzy") {
 		t.Errorf("barre de recherche rendue sans aucune entrée:\n%s", empty)
@@ -122,19 +135,108 @@ func TestPageJournalNoNestedAnchors(t *testing.T) {
 	page := dto.JournalPage{
 		Today:       "2026-11-03",
 		TodayExists: true,
-		Entries:     []domainjournal.Entry{mustEntry(t, "2026-11-03", "e")},
+		Entries: []domainjournal.Day{
+			mustDay(t, "2026-11-03", "e"),
+			mustStructuredDay(t, "2026-11-02", domainjournal.Item{
+				Time: "09:30", Kind: domainjournal.KindResolved, KBLink: "KB-0001", Content: "voir [[KB-0001]]",
+			}),
+		},
+		KnownIDs: []string{"KB-0001"},
 	}
 	noNestedAnchors(t, renderedPage(t, PageJournal("/", page)))
+}
+
+// TestPageJournalComposer : le composeur inline cible POST /journal/entry
+// avec contenu (collage d'images), type (Note/Résolu/À suivre) et KB liée
+// issu des IDs connus ; l'erreur et le brouillon sont restaurés.
+func TestPageJournalComposer(t *testing.T) {
+	html := renderedPage(t, PageJournal("/", dto.JournalPage{
+		Today:    "2026-11-03",
+		KnownIDs: []string{"KB-0001", "KB-0002"},
+		Draft: dto.JournalComposerDraft{
+			Content: "brouillon conservé",
+			Kind:    domainjournal.KindTodo,
+			KBLink:  "KB-0002",
+		},
+		ComposerError: "Données invalides : contenu de la note vide.",
+	}))
+
+	for _, want := range []string{
+		`action="/journal/entry"`,
+		`method="post"`,
+		`name="content"`,
+		`data-image-paste`,
+		`name="kind"`,
+		`value="a_suivre" selected`,
+		`name="kb"`,
+		`value="KB-0002" selected`,
+		"Aucune KB liée",
+		"Ajouter",
+		"brouillon conservé",
+		"Données invalides",
+		"grz-image-paste",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("composeur sans %q:\n%s", want, html)
+		}
+	}
+}
+
+// TestPageJournalStructuredEntries : un jour enrichi affiche heure en
+// tabular-nums, badge de type coloré + icône (Résolu vert, À suivre jaune,
+// Note neutre), KB liée cliquable et contenu markdown résolu.
+func TestPageJournalStructuredEntries(t *testing.T) {
+	day := mustStructuredDay(t, "2026-11-03",
+		domainjournal.Item{
+			Time: "09:30", Kind: domainjournal.KindResolved, KBLink: "KB-0001",
+			Content: "Résolu via [[KB-0001]]",
+		},
+		domainjournal.Item{Time: "14:05", Kind: domainjournal.KindTodo, Content: "à suivre"},
+		domainjournal.Item{Time: "", Kind: domainjournal.KindNote, Content: "note simple"},
+	)
+	html := renderedPage(t, PageJournal("/", dto.JournalPage{
+		Entries:  []domainjournal.Day{day},
+		KnownIDs: []string{"KB-0001"},
+	}))
+
+	for _, want := range []string{
+		`datetime="09:30"`,
+		"tabular-nums",
+		"Résolu",
+		"À suivre",
+		`data-journal-kind="resolu"`,
+		`data-journal-kind="a_suivre"`,
+		"text-g-positive-text",
+		"border-g-positive",
+		"text-g-warning",
+		"border-g-warning",
+		`href="/kb/detail?id=KB-0001"`,
+		"KB-0001",
+		"Résolu via",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("jour enrichi sans %q:\n%s", want, html)
+		}
+	}
+}
+
+// TestPageJournalLegacyNoBadge : une note legacy reste compacte, sans badge
+// ni heure superflus.
+func TestPageJournalLegacyNoBadge(t *testing.T) {
+	html := renderedPage(t, dayRow(mustDay(t, "2026-11-03", "note simple"), nil))
+	if strings.Contains(html, `data-journal-kind`) || strings.Contains(html, `data-kind=`) {
+		t.Errorf("note legacy affiche un badge de type:\n%s", html)
+	}
 }
 
 // TestJournalEntrySearchKey : la clé d'index d'une entrée réunit la date
 // brute, la date en clair et les 3 premières lignes non vides du markdown
 // (garde le DOM léger ; tout en minuscules, comme l'index des KB).
 func TestJournalEntrySearchKey(t *testing.T) {
-	entry := mustEntry(t, "2026-11-05",
+	day := mustDay(t, "2026-11-05",
 		"Achats de consommables\n\nfournisseur Airbus Defense\nligne trois\nquatrième ligne")
 
-	key := journalSearchKey(entry)
+	key := journalSearchKey(day)
 	for _, want := range []string{"2026-11-05", "5 novembre 2026", "achats de consommables", "fournisseur airbus defense", "ligne trois"} {
 		if !strings.Contains(key, want) {
 			t.Errorf("journalSearchKey() sans %q: %q", want, key)
@@ -144,11 +246,26 @@ func TestJournalEntrySearchKey(t *testing.T) {
 		t.Errorf("journalSearchKey() dépasse 3 lignes non vides: %q", key)
 	}
 
-	// Les lignes vide/espaces sont sautées ; une première ligne unique
+	// Les lignes vides/espaces sont sautées ; une première ligne unique
 	// donne la clé exacte « dates » + extrait.
-	whitespace := mustEntry(t, "2026-01-01", "première ligne\n\n   \n\n   \n")
+	whitespace := mustDay(t, "2026-01-01", "première ligne\n\n   \n\n   \n")
 	if key := journalSearchKey(whitespace); key != "2026-01-01 1 janvier 2026 première ligne" {
 		t.Errorf("journalSearchKey(lignes vides ignorées) = %q", key)
+	}
+}
+
+// TestJournalSearchKeyStructured : un jour enrichi indexe aussi heure, type
+// en clair, KB liée et les premières lignes de chaque entrée.
+func TestJournalSearchKeyStructured(t *testing.T) {
+	day := mustStructuredDay(t, "2026-11-06",
+		domainjournal.Item{Time: "09:30", Kind: domainjournal.KindResolved, KBLink: "KB-0001", Content: "correctif [[KB-0001]]"},
+		domainjournal.Item{Time: "14:05", Kind: domainjournal.KindTodo, Content: "relancer demain"},
+	)
+	key := journalSearchKey(day)
+	for _, want := range []string{"2026-11-06", "09:30", "résolu", "kb-0001", "correctif", "14:05", "à suivre", "relancer demain"} {
+		if !strings.Contains(key, want) {
+			t.Errorf("journalSearchKey(enrichi) sans %q: %q", want, key)
+		}
 	}
 }
 
@@ -174,11 +291,11 @@ func TestPageJournalCreate(t *testing.T) {
 	}
 }
 
-// TestPageJournalEdit : le formulaire d'édition fige la date et préremplit
-// le contenu.
-func TestPageJournalEdit(t *testing.T) {
-	entry := mustEntry(t, "2026-11-03", "contenu note libre")
-	html := renderedPage(t, PageJournalEdit("/", entry))
+// TestPageJournalEditLegacy : le formulaire d'édition legacy fige la date et
+// préremplit le contenu.
+func TestPageJournalEditLegacy(t *testing.T) {
+	day := mustDay(t, "2026-11-03", "contenu note libre")
+	html := renderedPage(t, PageJournalEdit("/", day))
 
 	if !strings.Contains(html, `value="2026-11-03"`) || !strings.Contains(html, "readonly") {
 		t.Errorf("PageJournalEdit() sans date figée:\n%s", html)
@@ -189,13 +306,53 @@ func TestPageJournalEdit(t *testing.T) {
 	if !strings.Contains(html, "3 novembre 2026") {
 		t.Errorf("PageJournalEdit() sans date en clair dans le titre")
 	}
+	if strings.Contains(html, `name="structured"`) {
+		t.Errorf("PageJournalEdit(legacy) expose des marqueurs structurés")
+	}
+}
+
+// TestPageJournalEditStructured : un jour enrichi ouvre un formulaire
+// multi-entrées (heure, type, KB liée, contenu) prérempli et marque
+// structured=1 + item_count.
+func TestPageJournalEditStructured(t *testing.T) {
+	day := mustStructuredDay(t, "2026-11-03",
+		domainjournal.Item{Time: "09:30", Kind: domainjournal.KindResolved, KBLink: "KB-0001", Content: "premier contenu"},
+		domainjournal.Item{Time: "14:05", Kind: domainjournal.KindTodo, KBLink: "", Content: "second contenu"},
+	)
+	html := renderedPage(t, PageJournalEdit("/", day, "KB-0001", "KB-0002"))
+
+	for _, want := range []string{
+		`value="2026-11-03"`,
+		`readonly`,
+		`name="structured" value="1"`,
+		`name="item_count" value="2"`,
+		`name="item_0_time"`,
+		`value="09:30"`,
+		`name="item_0_kind"`,
+		`value="resolu" selected`,
+		`name="item_0_kb"`,
+		`value="KB-0001" selected`,
+		`name="item_0_content"`,
+		"premier contenu",
+		`name="item_1_time"`,
+		`value="14:05"`,
+		`value="a_suivre" selected`,
+		`name="item_1_kb"`,
+		`value="" selected`, // Aucune KB liée
+		"second contenu",
+		"data-image-paste",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("édition structurée sans %q:\n%s", want, html)
+		}
+	}
 }
 
 // TestPageJournalEntry : la fiche affiche la date en clair, le markdown
 // rendu, la navigation jour et les actions Modifier/Supprimer.
 func TestPageJournalEntry(t *testing.T) {
 	page := dto.JournalEntryPage{
-		Entry: mustEntry(t, "2026-11-02", "une note avec du **gras**"),
+		Entry: mustDay(t, "2026-11-02", "une note avec du **gras**"),
 		Prev:  "2026-11-01",
 		Next:  "2026-11-03",
 	}
@@ -221,11 +378,35 @@ func TestPageJournalEntry(t *testing.T) {
 	}
 }
 
+// TestPageJournalEntryStructured : la fiche d'un jour enrichi liste ses
+// entrées avec heure, badge de type, KB liée et wikilinks résolus.
+func TestPageJournalEntryStructured(t *testing.T) {
+	page := dto.JournalEntryPage{
+		Entry: mustStructuredDay(t, "2026-11-02",
+			domainjournal.Item{Time: "09:30", Kind: domainjournal.KindResolved, KBLink: "KB-0001", Content: "voir [[KB-0001]]"},
+		),
+		KnownIDs: []string{"KB-0001"},
+	}
+	html := renderedPage(t, PageJournalEntry("/", page))
+
+	for _, want := range []string{
+		`datetime="09:30"`,
+		"Résolu",
+		`href="/kb/detail?id=KB-0001"`,
+		"text-g-positive-text",
+		`href="/kb/detail?id=KB-0001" class="wikilink`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("fiche enrichie sans %q:\n%s", want, html)
+		}
+	}
+}
+
 // TestPageJournalEntryNavigationExtrémités : un jour aux extrémités ne rend
 // que le voisin existant (pourtour invisible, jamais de lien mort).
 func TestPageJournalEntryNavigationExtremites(t *testing.T) {
 	page := dto.JournalEntryPage{
-		Entry: mustEntry(t, "2026-10-30", "la plus ancienne"),
+		Entry: mustDay(t, "2026-10-30", "la plus ancienne"),
 		Prev:  "",
 		Next:  "2026-11-01",
 	}
@@ -248,7 +429,7 @@ func TestPageJournalEntryNavigationExtremites(t *testing.T) {
 // TestPageJournalNoNestedAnchorsEntry : aucun <a> imbriqué dans la fiche.
 func TestPageJournalEntryNoNestedAnchors(t *testing.T) {
 	page := dto.JournalEntryPage{
-		Entry: mustEntry(t, "2026-11-02", "**note**"),
+		Entry: mustDay(t, "2026-11-02", "**note**"),
 		Prev:  "2026-11-01",
 		Next:  "2026-11-03",
 	}
@@ -256,7 +437,7 @@ func TestPageJournalEntryNoNestedAnchors(t *testing.T) {
 }
 
 // TestFormatDateFR : dates canoniques en clair, non canoniques rendues
-// brute — jamais d'index hors bornes.
+// brutes — jamais d'index hors bornes.
 func TestFormatDateFR(t *testing.T) {
 	if got := formatDateFR("2026-11-03"); got != "3 novembre 2026" {
 		t.Errorf("formatDateFR() = %q", got)

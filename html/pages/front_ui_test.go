@@ -213,7 +213,7 @@ func TestLocalScriptParityWithServerPanel(t *testing.T) {
 func TestJournalFinitions(t *testing.T) {
 	html := renderedPage(t, PageJournal("/journal", dto.JournalPage{
 		Today:       "2026-11-04",
-		Entries:     []domainjournal.Entry{mustEntry(t, "2026-11-02", "note")},
+		Entries:     []domainjournal.Day{mustDay(t, "2026-11-02", "note")},
 		TodayExists: true,
 	}))
 
@@ -231,7 +231,7 @@ func TestJournalFinitions(t *testing.T) {
 	}
 
 	entry := renderedPage(t, PageJournalEntry("/journal/2026-11-02", dto.JournalEntryPage{
-		Entry: mustEntry(t, "2026-11-02", "note"),
+		Entry: mustDay(t, "2026-11-02", "note"),
 	}))
 	for _, want := range []string{
 		`datetime="2026-11-02"`,

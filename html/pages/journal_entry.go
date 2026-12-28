@@ -2,16 +2,19 @@ package pages
 
 import (
 	"grz/internal/application/dto"
+	domainjournal "grz/internal/domain/journal"
 
 	"maragu.dev/gomponents"
 	. "maragu.dev/gomponents/html"
 )
 
-// PageJournalEntry affiche une note de journal comme une note libre datée
-// (inspiré Logseq) : titre en clair, markdown rendu, navigation jour
-// précédent / suivant, actions Modifier et Supprimer.
+// PageJournalEntry affiche un jour de journal comme une note libre datée
+// (inspiré Logseq) : titre en clair, entrées (legacy ou enrichies : heure,
+// type, KB liée), navigation jour précédent / suivant, actions Modifier et
+// Supprimer.
 func PageJournalEntry(currentPath string, page dto.JournalEntryPage) gomponents.Node {
-	date := page.Entry.Date
+	entry := page.Entry
+	date := entry.Date
 
 	content := []gomponents.Node{
 		Div(Class("max-w-6xl mx-auto px-6 pt-5"),
@@ -25,13 +28,27 @@ func PageJournalEntry(currentPath string, page dto.JournalEntryPage) gomponents.
 			Div(Class("max-w-3xl bg-g-widget rounded-xl border border-g-border px-8 py-8 space-y-6"),
 				H1(Class("text-2xl font-semibold tracking-tight text-g-hi"),
 					Time(gomponents.Attr("datetime", date), gomponents.Text(formatDateFR(date)))),
-				mdBody(page.Entry.Content, nil),
+				entryBody(entry, page.KnownIDs),
 			),
 		),
 		journalNav(page),
 	}
 
 	return layout("Journal du "+formatDateFR(date), currentPath, content)
+}
+
+// entryBody rend le contenu d'un jour : une note legacy reste un bloc de
+// markdown simple ; un jour enrichi liste ses entrées avec heure, badge de
+// type et KB liée cliquable.
+func entryBody(day domainjournal.Day, knownIDs []string) gomponents.Node {
+	if day.Legacy() {
+		return mdBody(day.Items[0].Content, knownIDs)
+	}
+	items := make([]gomponents.Node, 0, len(day.Items))
+	for _, item := range day.Items {
+		items = append(items, journalItemRow(item, knownIDs))
+	}
+	return Div(Class("space-y-5"), gomponents.Group(items))
 }
 
 // journalNav rend la navigation inter-journaux du détail : le jour

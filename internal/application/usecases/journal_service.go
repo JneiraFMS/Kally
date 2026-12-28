@@ -2,6 +2,7 @@ package usecases
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"grz/internal/application"
@@ -9,22 +10,38 @@ import (
 	"grz/internal/application/ports/inbound"
 	"grz/internal/application/ports/outbound"
 	domainjournal "grz/internal/domain/journal"
+	domainkb "grz/internal/domain/kb"
 )
 
 // JournalService orchestrates daily-journal use cases through the
-// journal-repository port. Deterministic: the date of today is injected.
+// journal-repository port. The KB repository supplies existing KB IDs for
+// the composer selector and wiki-link resolution. Deterministic: today and
+// item hours are injected by the inbound adapter.
 type JournalService struct {
-	repo outbound.JournalRepository
+	repo   outbound.JournalRepository
+	kbRepo outbound.KBRepository
 }
 
-// NewJournalService injects the repository required by the journal use cases.
-func NewJournalService(repo outbound.JournalRepository) *JournalService {
-	return &JournalService{repo: repo}
+// NewJournalService injects the repositories required by the journal use
+// cases.
+func NewJournalService(repo outbound.JournalRepository, kbRepo outbound.KBRepository) *JournalService {
+	return &JournalService{repo: repo, kbRepo: kbRepo}
 }
 
-// Page assembles the daily-journal page: entries newest first and whether
-// today's note exists. today (ex. "2026-11-03") comes from the inbound
-// adapter.
+func (s *JournalService) knownIDs(ctx context.Context) ([]string, error) {
+	if s.kbRepo == nil {
+		return []string{}, nil
+	}
+	items, err := s.kbRepo.FindAll(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return domainkb.IDs(items), nil
+}
+
+// Page assembles the daily-journal page: days newest first, whether today's
+// note exists, and existing KB IDs for the composer and wiki links. today
+// (ex. "2026-11-03") comes from the inbound adapter.
 func (s *JournalService) Page(ctx context.Context, today string) (dto.JournalPage, error) {
 	entries, err := s.repo.Entries(ctx)
 	if err != nil {
@@ -34,15 +51,21 @@ func (s *JournalService) Page(ctx context.Context, today string) (dto.JournalPag
 	if err != nil {
 		return dto.JournalPage{}, err
 	}
+	known, err := s.knownIDs(ctx)
+	if err != nil {
+		return dto.JournalPage{}, err
+	}
 	return dto.JournalPage{
 		Today:       today,
 		TodayExists: exists,
-		Entries:     domainjournal.EntriesDesc(entries),
+		Entries:     domainjournal.DaysDesc(entries),
+		KnownIDs:    known,
 	}, nil
 }
 
-// Entry assembles one entry page with day navigation (previous = older,
-// next = newer), refusing absent entries through the domain error.
+// Entry assembles one day page with day navigation (previous = older,
+// next = newer) and known KB IDs, refusing absent days through the domain
+// error.
 func (s *JournalService) Entry(ctx context.Context, date string) (dto.JournalEntryPage, error) {
 	entries, err := s.repo.Entries(ctx)
 	if err != nil {
@@ -53,45 +76,104 @@ func (s *JournalService) Entry(ctx context.Context, date string) (dto.JournalEnt
 			continue
 		}
 		prev, next := domainjournal.NeighborDates(entries, date)
-		return dto.JournalEntryPage{Entry: entry, Prev: prev, Next: next}, nil
+		known, err := s.knownIDs(ctx)
+		if err != nil {
+			return dto.JournalEntryPage{}, err
+		}
+		return dto.JournalEntryPage{Entry: entry, Prev: prev, Next: next, KnownIDs: known}, nil
 	}
 	return dto.JournalEntryPage{}, fmt.Errorf("%w: %s", domainjournal.ErrNotFound, date)
 }
 
-// Create validates and persists a new journal entry, refusing to overwrite
-// the entry of a day that already has one.
-func (s *JournalService) Create(ctx context.Context, input dto.JournalInput) (domainjournal.Entry, error) {
-	entry, err := domainjournal.New(input.Date, input.Content)
+// Create validates and persists a new journal day as a single legacy note,
+// refusing to overwrite a day that already has an entry.
+func (s *JournalService) Create(ctx context.Context, input dto.JournalInput) (domainjournal.Day, error) {
+	day, err := domainjournal.NewDay(input.Date, []domainjournal.Item{{
+		Kind:    domainjournal.KindNote,
+		Content: input.Content,
+	}})
 	if err != nil {
-		return domainjournal.Entry{}, err
+		return domainjournal.Day{}, err
 	}
-	exists, err := s.repo.Exists(ctx, entry.Date)
+	exists, err := s.repo.Exists(ctx, day.Date)
 	if err != nil {
-		return domainjournal.Entry{}, err
+		return domainjournal.Day{}, err
 	}
 	if exists {
-		return domainjournal.Entry{}, fmt.Errorf("%w: %s", application.ErrAlreadyExists, entry.Date)
+		return domainjournal.Day{}, fmt.Errorf("%w: %s", application.ErrAlreadyExists, day.Date)
 	}
-	if err := s.repo.Save(ctx, entry); err != nil {
-		return domainjournal.Entry{}, err
+	if err := s.repo.Save(ctx, day); err != nil {
+		return domainjournal.Day{}, err
 	}
-	return entry, nil
+	return day, nil
 }
 
-// Update validates and persists the entry of a day (upsert semantics: the
-// content is replaced, the original date is kept by the caller).
-func (s *JournalService) Update(ctx context.Context, input dto.JournalInput) (domainjournal.Entry, error) {
-	entry, err := domainjournal.New(input.Date, input.Content)
+// AddItem adds a timestamped entry to the day, creating the day when it does
+// not exist yet. Existing entries and their metadata are preserved.
+func (s *JournalService) AddItem(ctx context.Context, input dto.JournalItemInput) (domainjournal.Day, error) {
+	if err := domainjournal.ValidateDate(input.Date); err != nil {
+		return domainjournal.Day{}, err
+	}
+	item, err := domainjournal.NewItem(input.Time, input.Kind, input.KBLink, input.Content)
 	if err != nil {
-		return domainjournal.Entry{}, err
+		return domainjournal.Day{}, err
 	}
-	if err := s.repo.Save(ctx, entry); err != nil {
-		return domainjournal.Entry{}, err
+
+	existing, err := s.repo.ByDate(ctx, input.Date)
+	switch {
+	case err == nil:
+		items := append(append([]domainjournal.Item(nil), existing.Items...), item)
+		day, err := domainjournal.NewDay(input.Date, items)
+		if err != nil {
+			return domainjournal.Day{}, err
+		}
+		if err := s.repo.Save(ctx, day); err != nil {
+			return domainjournal.Day{}, err
+		}
+		return day, nil
+	case errors.Is(err, domainjournal.ErrNotFound):
+		day, err := domainjournal.NewDay(input.Date, []domainjournal.Item{item})
+		if err != nil {
+			return domainjournal.Day{}, err
+		}
+		if err := s.repo.Save(ctx, day); err != nil {
+			return domainjournal.Day{}, err
+		}
+		return day, nil
+	default:
+		return domainjournal.Day{}, err
 	}
-	return entry, nil
 }
 
-// Delete removes a journal entry by date, propagating ErrNotFound.
+// Update validates and persists the entries of a day. A legacy input
+// (Items == nil) replaces the day with a single note; a structured input
+// (Items != nil) replaces all entries with their metadata (used by the
+// multi-entry edit form, which pre-fills every field).
+func (s *JournalService) Update(ctx context.Context, input dto.JournalInput) (domainjournal.Day, error) {
+	var items []domainjournal.Item
+	if input.Items == nil {
+		items = []domainjournal.Item{{Kind: domainjournal.KindNote, Content: input.Content}}
+	} else {
+		items = make([]domainjournal.Item, 0, len(input.Items))
+		for _, itemInput := range input.Items {
+			item, err := domainjournal.NewItem(itemInput.Time, itemInput.Kind, itemInput.KBLink, itemInput.Content)
+			if err != nil {
+				return domainjournal.Day{}, err
+			}
+			items = append(items, item)
+		}
+	}
+	day, err := domainjournal.NewDay(input.Date, items)
+	if err != nil {
+		return domainjournal.Day{}, err
+	}
+	if err := s.repo.Save(ctx, day); err != nil {
+		return domainjournal.Day{}, err
+	}
+	return day, nil
+}
+
+// Delete removes a journal day by date, propagating ErrNotFound.
 func (s *JournalService) Delete(ctx context.Context, date string) error {
 	return s.repo.Delete(ctx, date)
 }

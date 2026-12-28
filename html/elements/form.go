@@ -7,16 +7,23 @@ import (
 	. "maragu.dev/gomponents/html"
 )
 
+// Choix est une option d'un champ <select>.
+type Choix struct {
+	Valeur  string
+	Libelle string
+}
+
 // ChampFormulaire décrit un champ d'un formulaire.
 type ChampFormulaire struct {
-	Nom          string // Ex: "prenom" (pour le name="" du HTML)
-	Type         string // Ex: "text", "email", "textarea"
-	Label        string // Ex: "Votre prénom :"
-	Valeur       string // Valeur pré-remplie (input) ou contenu (textarea)
-	LectureSeule bool   // Champ non modifiable (ex: ID en modification)
-	Mono         bool   // Police monospace (champs de traces / commandes)
-	Rows         int    // Hauteur du textarea (0 → défaut 4 lignes)
-	Images       bool   // Textarea acceptant le collage / dépôt d'images
+	Nom          string  // Ex: "prenom" (pour le name="" du HTML)
+	Type         string  // Ex: "text", "email", "textarea", "select"
+	Label        string  // Ex: "Votre prénom :"
+	Valeur       string  // Valeur pré-remplie (input) ou contenu (textarea)
+	LectureSeule bool    // Champ non modifiable (ex: ID en modification)
+	Mono         bool    // Police monospace (champs de traces / commandes)
+	Rows         int     // Hauteur du textarea (0 → défaut 4 lignes)
+	Images       bool    // Textarea acceptant le collage / dépôt d'images
+	Choix        []Choix // Options d'un champ select (Type == "select")
 }
 
 // inputBaseClass : composant Nord `.nord-input` (surface carte, bordure,
@@ -65,11 +72,38 @@ func fieldMessage(nom string) gomponents.Node {
 }
 
 func InputCustom(champ ChampFormulaire) gomponents.Node {
+	if champ.Type == "hidden" {
+		return Input(Type("hidden"), Name(champ.Nom), Value(champ.Valeur))
+	}
+
 	label := Label(
 		For("field-"+champ.Nom),
 		Class("block text-g-text text-xs font-medium"),
 		gomponents.Text(champ.Label),
 	)
+
+	if champ.Type == "select" {
+		var options []gomponents.Node
+		for _, choix := range champ.Choix {
+			options = append(options, Option(
+				Value(choix.Valeur),
+				gomponents.If(choix.Valeur == champ.Valeur, gomponents.Attr("selected")),
+				gomponents.Text(choix.Libelle),
+			))
+		}
+		return Div(
+			Class("space-y-1"),
+			label,
+			Select(
+				Name(champ.Nom),
+				ID("field-"+champ.Nom),
+				Class(inputClass(champ)),
+				gomponents.If(champ.LectureSeule, gomponents.Attr("disabled")),
+				gomponents.Group(options),
+			),
+			fieldMessage(champ.Nom),
+		)
+	}
 
 	if champ.Type == "textarea" {
 		rows := champ.Rows

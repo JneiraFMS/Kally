@@ -25,7 +25,7 @@ func main() {
 	// Le journal partage le répertoire de stockage mais suit ses propres
 	// conventions de fichiers (journal-<date>.md, markdown libre).
 	journalRepo := persistence.NewMDJournalRepository(kbDataDir)
-	journalApp := usecases.NewJournalService(journalRepo)
+	journalApp := usecases.NewJournalService(journalRepo, repo)
 	journalHandler := web.NewJournalHandler(journalApp)
 
 	// Images collées : stockage content-addressed, servi par un adapter HTTP
@@ -68,6 +68,7 @@ func main() {
 
 	// Journal (inspiré Logseq) : une note libre datée, plus de routes KB
 	mux.HandleFunc("GET /journal", journalHandler.Page)
+	mux.HandleFunc("POST /journal/entry", journalHandler.AddEntry)
 	mux.HandleFunc("GET /journal/new", journalHandler.ShowNewForm)
 	mux.HandleFunc("POST /journal", journalHandler.Create)
 	mux.HandleFunc("GET /journal/{date}", journalHandler.ShowEntry)

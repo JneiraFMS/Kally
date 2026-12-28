@@ -6,24 +6,26 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
 	"grz/internal/application/usecases"
 	domainjournal "grz/internal/domain/journal"
+	domainkb "grz/internal/domain/kb"
 )
 
 // fakeJournalRepo est un double simple du port de persistance du journal.
 type fakeJournalRepo struct {
-	saved map[string]domainjournal.Entry
+	saved map[string]domainjournal.Day
 }
 
 func newFakeJournalRepo() *fakeJournalRepo {
-	return &fakeJournalRepo{saved: map[string]domainjournal.Entry{}}
+	return &fakeJournalRepo{saved: map[string]domainjournal.Day{}}
 }
 
-func (f *fakeJournalRepo) Save(_ context.Context, entry domainjournal.Entry) error {
-	f.saved[entry.Date] = entry
+func (f *fakeJournalRepo) Save(_ context.Context, day domainjournal.Day) error {
+	f.saved[day.Date] = day
 	return nil
 }
 
@@ -32,19 +34,19 @@ func (f *fakeJournalRepo) Exists(_ context.Context, date string) (bool, error) {
 	return ok, nil
 }
 
-func (f *fakeJournalRepo) ByDate(_ context.Context, date string) (*domainjournal.Entry, error) {
-	if entry, ok := f.saved[date]; ok {
-		return &entry, nil
+func (f *fakeJournalRepo) ByDate(_ context.Context, date string) (*domainjournal.Day, error) {
+	if day, ok := f.saved[date]; ok {
+		return &day, nil
 	}
 	return nil, fmt.Errorf("journal: %w: %s", domainjournal.ErrNotFound, date)
 }
 
-func (f *fakeJournalRepo) Entries(_ context.Context) ([]domainjournal.Entry, error) {
-	entries := make([]domainjournal.Entry, 0, len(f.saved))
-	for _, entry := range f.saved {
-		entries = append(entries, entry)
+func (f *fakeJournalRepo) Entries(_ context.Context) ([]domainjournal.Day, error) {
+	days := make([]domainjournal.Day, 0, len(f.saved))
+	for _, day := range f.saved {
+		days = append(days, day)
 	}
-	return entries, nil
+	return days, nil
 }
 
 func (f *fakeJournalRepo) Delete(_ context.Context, date string) error {
@@ -55,30 +57,72 @@ func (f *fakeJournalRepo) Delete(_ context.Context, date string) error {
 	return nil
 }
 
+// fakeKBRepo expose des KB existantes au journal (choix du composeur et
+// résolution des wikilinks).
+type fakeKBRepo struct {
+	items []domainkb.KB
+}
+
+func (f *fakeKBRepo) Save(context.Context, domainkb.KB) error { return nil }
+func (f *fakeKBRepo) Exists(context.Context, string) (bool, error) {
+	return false, nil
+}
+func (f *fakeKBRepo) FindAll(context.Context) ([]domainkb.KB, error) { return f.items, nil }
+func (f *fakeKBRepo) FindByID(context.Context, string) (*domainkb.KB, error) {
+	return nil, domainkb.ErrNotFound
+}
+func (f *fakeKBRepo) Delete(context.Context, string) error { return nil }
+
+func newFakeKBRepo(ids ...string) *fakeKBRepo {
+	items := make([]domainkb.KB, 0, len(ids))
+	for _, id := range ids {
+		items = append(items, domainkb.KB{ID: id})
+	}
+	return &fakeKBRepo{items: items}
+}
+
 func seedJournalEntry(t *testing.T, repo *fakeJournalRepo, date, content string) {
 	t.Helper()
-	entry, err := domainjournal.New(date, content)
+	day, err := domainjournal.NewDay(date, []domainjournal.Item{
+		{Kind: domainjournal.KindNote, Content: content},
+	})
 	if err != nil {
-		t.Fatalf("New(%q): %v", date, err)
+		t.Fatalf("NewDay(%q): %v", date, err)
 	}
-	if err := repo.Save(context.Background(), entry); err != nil {
+	if err := repo.Save(context.Background(), day); err != nil {
+		t.Fatalf("Save(%q): %v", date, err)
+	}
+}
+
+func seedStructuredDay(t *testing.T, repo *fakeJournalRepo, date string, items ...domainjournal.Item) {
+	t.Helper()
+	day, err := domainjournal.NewDay(date, items)
+	if err != nil {
+		t.Fatalf("NewDay(%q): %v", date, err)
+	}
+	if err := repo.Save(context.Background(), day); err != nil {
 		t.Fatalf("Save(%q): %v", date, err)
 	}
 }
 
 // newTestJournalHandler injecte l'application journal (use cases réels
 // sur le fake) dans l'adaptateur HTTP.
-func newTestJournalHandler(repo *fakeJournalRepo) *JournalHandler {
-	return NewJournalHandler(usecases.NewJournalService(repo))
+func newTestJournalHandler(repo *fakeJournalRepo, kbRepo *fakeKBRepo) *JournalHandler {
+	return NewJournalHandler(usecases.NewJournalService(repo, kbRepo))
 }
 
 // journalMux câble les routes réelles du journal : les handlers à
 // PathValue ({date}) exigent un routage réel (rchooser), les tests suivent
 // donc exactement main.go.
 func journalMux(repo *fakeJournalRepo) *http.ServeMux {
-	h := newTestJournalHandler(repo)
+	return journalMuxWithKB(repo, newFakeKBRepo())
+}
+
+func journalMuxWithKB(repo *fakeJournalRepo, kbRepo *fakeKBRepo) *http.ServeMux {
+	h := newTestJournalHandler(repo, kbRepo)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /journal", h.Page)
+	mux.HandleFunc("POST /journal/entry", h.AddEntry)
 	mux.HandleFunc("GET /journal/new", h.ShowNewForm)
 	mux.HandleFunc("POST /journal", h.Create)
 	mux.HandleFunc("GET /journal/{date}", h.ShowEntry)
@@ -109,13 +153,13 @@ func post(t *testing.T, mux *http.ServeMux, target string, hx bool, form url.Val
 }
 
 // TestJournalHandlerPageRendersEntriesAndToday : la page journal liste les
-// entrées (les plus récentes d'abord) et propose de créer la note du jour
-// quand elle n'existe pas ; quand elle existe, elle est ouvrable.
+// entrées (les plus récentes d'abord), propose le composeur et de créer la
+// note du jour quand elle n'existe pas ; quand elle existe, elle est ouvrable.
 func TestJournalHandlerPageRendersEntriesAndToday(t *testing.T) {
 	repo := newFakeJournalRepo()
 	today := journalToday()
 	seedJournalEntry(t, repo, "2026-01-01", "panneau de substitution")
-	mux := journalMux(repo)
+	mux := journalMuxWithKB(repo, newFakeKBRepo("KB-0001"))
 
 	body := get(t, mux, "/journal").Body.String()
 	if !strings.Contains(body, "/journal/2026-01-01") {
@@ -127,6 +171,11 @@ func TestJournalHandlerPageRendersEntriesAndToday(t *testing.T) {
 	if strings.Contains(body, "Ouvrir la note du jour") {
 		t.Errorf("Page() propose d'ouvrir une note inexistante")
 	}
+	for _, want := range []string{`action="/journal/entry"`, "KB-0001", "Ajouter"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Page() composeur sans %q", want)
+		}
+	}
 
 	seedJournalEntry(t, repo, today, "note dejà creee")
 	body = get(t, mux, "/journal").Body.String()
@@ -135,6 +184,101 @@ func TestJournalHandlerPageRendersEntriesAndToday(t *testing.T) {
 	}
 	if strings.Contains(body, "Créer la note du jour") {
 		t.Errorf("Page() propose encore de créer la note du jour")
+	}
+}
+
+// TestJournalHandlerAddEntry : POST /journal/entry ajoute une entrée au jour
+// courant avec l'heure serveur, le type et la KB liée, puis redirige vers le
+// journal (303 natif, HX-Redirect htmx).
+func TestJournalHandlerAddEntry(t *testing.T) {
+	repo := newFakeJournalRepo()
+	mux := journalMuxWithKB(repo, newFakeKBRepo("KB-0001"))
+	today := journalToday()
+
+	form := url.Values{
+		"content": {"**correctif** appliqué"},
+		"kind":    {"resolu"},
+		"kb":      {"KB-0001"},
+	}
+	w := post(t, mux, "/journal/entry", false, form)
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("AddEntry() status = %d, want 303", w.Code)
+	}
+	if loc := w.Header().Get("Location"); loc != "/journal" {
+		t.Errorf("AddEntry() Location = %q, want /journal", loc)
+	}
+	day, ok := repo.saved[today]
+	if !ok || len(day.Items) != 1 {
+		t.Fatalf("AddEntry() n'a pas ajouté l'entrée: %+v", repo.saved)
+	}
+	item := day.Items[0]
+	if item.Kind != domainjournal.KindResolved || item.KBLink != "KB-0001" || item.Content != "**correctif** appliqué" {
+		t.Errorf("AddEntry() entrée = %+v", item)
+	}
+	if !regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`).MatchString(item.Time) {
+		t.Errorf("AddEntry() heure serveur = %q, want HH:MM", item.Time)
+	}
+
+	// Un second ajout le même jour conserve la première entrée et ajoute la
+	// seconde.
+	w = post(t, mux, "/journal/entry", true, url.Values{"content": {"suite"}, "kind": {"a_suivre"}})
+	if w.Code != http.StatusOK {
+		t.Errorf("AddEntry(htmx) status = %d, want 200", w.Code)
+	}
+	if got := w.Header().Get("HX-Redirect"); got != "/journal" {
+		t.Errorf("AddEntry(htmx) HX-Redirect = %q, want /journal", got)
+	}
+	if day = repo.saved[today]; len(day.Items) != 2 || day.Items[1].Kind != domainjournal.KindTodo {
+		t.Errorf("AddEntry(second) = %+v, want 2 entrées dont une à suivre", day)
+	}
+}
+
+// TestJournalHandlerAddEntryValidation : une entrée invalide (contenu vide,
+// type inconnu, KB liée invalide) renvoie 400 en ré-affichant le journal avec
+// le brouillon conservé.
+func TestJournalHandlerAddEntryValidation(t *testing.T) {
+	repo := newFakeJournalRepo()
+	mux := journalMux(repo)
+
+	tests := []struct {
+		name string
+		form url.Values
+		want string
+	}{
+		{"contenu vide", url.Values{"content": {"   "}, "kind": {"note"}}, "contenu de la note vide"},
+		{"type inconnu", url.Values{"content": {"brouillon"}, "kind": {"inconnu"}}, "type d&#39;entrée inconnu"},
+		{"kb invalide", url.Values{"content": {"brouillon"}, "kind": {"note"}, "kb": {"pas un id"}}, "KB liée invalide"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := post(t, mux, "/journal/entry", false, tt.form)
+			if w.Code != http.StatusBadRequest {
+				t.Errorf("AddEntry(%s) status = %d, want 400", tt.name, w.Code)
+			}
+			body := w.Body.String()
+			if !strings.Contains(body, tt.want) {
+				t.Errorf("AddEntry(%s) sans message %q", tt.name, tt.want)
+			}
+			if len(repo.saved) != 0 {
+				t.Errorf("AddEntry(%s) a persisté une entrée invalide", tt.name)
+			}
+		})
+	}
+
+	// Le brouillon est restauré dans le composeur après erreur.
+	w := post(t, mux, "/journal/entry", false, url.Values{
+		"content": {"brouillon conservé"},
+		"kind":    {"a_suivre"},
+		"kb":      {"pas un id"},
+	})
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("AddEntry(erreur) status = %d, want 400", w.Code)
+	}
+	body := w.Body.String()
+	for _, want := range []string{"brouillon conservé", `value="a_suivre" selected`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("AddEntry(erreur) composeur sans %q: %s", want, body)
+		}
 	}
 }
 
@@ -153,7 +297,7 @@ func TestJournalHandlerCreateSavesAndRedirects(t *testing.T) {
 	if got := w.Header().Get("HX-Redirect"); got != "/journal" {
 		t.Errorf("Create(htmx) HX-Redirect = %q, want /journal", got)
 	}
-	if saved := repo.saved["2026-11-03"].Content; saved != "**note libre** du jour" {
+	if saved := repo.saved["2026-11-03"].Items[0].Content; saved != "**note libre** du jour" {
 		t.Errorf("Create() content = %q, want conservé tel quel", saved)
 	}
 
@@ -189,7 +333,7 @@ func TestJournalHandlerCreateRefusesDuplicateDay(t *testing.T) {
 	if !strings.Contains(body, "/journal/2026-11-03") {
 		t.Errorf("Create(doublon) sans lien vers l'entrée existante")
 	}
-	if saved := repo.saved["2026-11-03"].Content; saved != "contenu original" {
+	if saved := repo.saved["2026-11-03"].Items[0].Content; saved != "contenu original" {
 		t.Errorf("Create(doublon) a écrasé le contenu: %q", saved)
 	}
 }
@@ -258,9 +402,9 @@ func TestJournalHandlerShowEntryRendersMarkdownAndNavigation(t *testing.T) {
 	}
 }
 
-// TestJournalHandlerEditFormPrefilledAndSave : le formulaire d'édition est
-// prérempli (date figée, contenu éditable) ; l'enregistrement conserve la
-// date et repart vers sa fiche.
+// TestJournalHandlerEditFormPrefilledAndSave : le formulaire d'édition
+// legacy est prérempli (date figée, contenu éditable) ; l'enregistrement
+// conserve la date et repart vers sa fiche.
 func TestJournalHandlerEditFormPrefilledAndSave(t *testing.T) {
 	repo := newFakeJournalRepo()
 	seedJournalEntry(t, repo, "2026-11-03", "contenu d'origine")
@@ -285,8 +429,100 @@ func TestJournalHandlerEditFormPrefilledAndSave(t *testing.T) {
 	if loc := w.Header().Get("Location"); loc != "/journal/2026-11-03" {
 		t.Errorf("UpdateEntry() Location = %q, want /journal/2026-11-03", loc)
 	}
-	if got := repo.saved["2026-11-03"].Content; got != "contenu modifié" {
+	if got := repo.saved["2026-11-03"].Items[0].Content; got != "contenu modifié" {
 		t.Errorf("UpdateEntry() content = %q, want contenu modifié", got)
+	}
+}
+
+// TestJournalHandlerStructuredEdit : un jour enrichi expose un formulaire
+// structuré multi-entrées ; POST /journal/edit avec structured=1 remplace
+// les entrées en conservant leurs métadonnées ; une erreur de validation
+// renvoie 400 avec le formulaire structuré ré-affiché.
+func TestJournalHandlerStructuredEdit(t *testing.T) {
+	repo := newFakeJournalRepo()
+	seedStructuredDay(t, repo, "2026-11-03",
+		domainjournal.Item{Time: "09:30", Kind: domainjournal.KindResolved, KBLink: "KB-0001", Content: "premier"},
+		domainjournal.Item{Time: "14:05", Kind: domainjournal.KindTodo, Content: "second"},
+	)
+	mux := journalMuxWithKB(repo, newFakeKBRepo("KB-0001"))
+
+	w := get(t, mux, "/journal/2026-11-03/edit")
+	if w.Code != 200 {
+		t.Fatalf("ShowEditForm(structuré) status = %d, want 200", w.Code)
+	}
+	body := w.Body.String()
+	for _, want := range []string{
+		`name="structured" value="1"`,
+		`name="item_count" value="2"`,
+		`name="item_0_time"`,
+		`value="09:30"`,
+		`value="resolu" selected`,
+		`name="item_0_kb"`,
+		`value="KB-0001" selected`,
+		`name="item_0_content"`,
+		"premier",
+		`name="item_1_time"`,
+		"second",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("ShowEditForm(structuré) sans %q: %s", want, body)
+		}
+	}
+
+	form := url.Values{
+		"date":           {"2026-11-03"},
+		"structured":     {"1"},
+		"item_count":     {"2"},
+		"item_0_time":    {"10:15"},
+		"item_0_kind":    {"resolu"},
+		"item_0_kb":      {"KB-0001"},
+		"item_0_content": {"premier modifié"},
+		"item_1_time":    {"15:00"},
+		"item_1_kind":    {"note"},
+		"item_1_kb":      {""},
+		"item_1_content": {"second modifié"},
+	}
+	w = post(t, mux, "/journal/edit", false, form)
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("UpdateEntry(structuré) status = %d, want 303: %s", w.Code, w.Body.String())
+	}
+	day := repo.saved["2026-11-03"]
+	if len(day.Items) != 2 {
+		t.Fatalf("UpdateEntry(structuré) = %d entrées, want 2", len(day.Items))
+	}
+	if day.Items[0] != (domainjournal.Item{Time: "10:15", Kind: domainjournal.KindResolved, KBLink: "KB-0001", Content: "premier modifié"}) {
+		t.Errorf("UpdateEntry(structuré) item 0 = %+v", day.Items[0])
+	}
+	if day.Items[1] != (domainjournal.Item{Time: "15:00", Kind: domainjournal.KindNote, Content: "second modifié"}) {
+		t.Errorf("UpdateEntry(structuré) item 1 = %+v", day.Items[1])
+	}
+
+	// Validation : heure invalide sur une entrée structurée → 400, formulaire
+	// structuré ré-affiché avec les valeurs saisies.
+	bad := url.Values{
+		"date":           {"2026-11-03"},
+		"structured":     {"1"},
+		"item_count":     {"1"},
+		"item_0_time":    {"99:99"},
+		"item_0_kind":    {"resolu"},
+		"item_0_kb":      {"KB-0001"},
+		"item_0_content": {"contenu conservé"},
+	}
+	w = post(t, mux, "/journal/edit", false, bad)
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("UpdateEntry(invalide) status = %d, want 400", w.Code)
+	}
+	body = w.Body.String()
+	for _, want := range []string{
+		"heure invalide",
+		`name="structured" value="1"`,
+		"contenu conservé",
+		"99:99",
+		`value="KB-0001" selected`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("UpdateEntry(invalide) sans %q: %s", want, body)
+		}
 	}
 }
 
@@ -331,7 +567,7 @@ func TestJournalHandlerErrorPagesEscapeInput(t *testing.T) {
 	}
 }
 
-// TestJournalHandlerBlockedJournals : la créa réussie d'une note proposée
+// TestJournalHandlerShowNewFormBackfill : la création d'une note proposée
 // "`?date=` pour rattraper" (backfill) préremplit le formulaire avec cette date.
 func TestJournalHandlerShowNewFormBackfill(t *testing.T) {
 	repo := newFakeJournalRepo()
