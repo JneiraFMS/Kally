@@ -82,6 +82,7 @@ func kbTable(kbs []kb.KB) gomponents.Node {
 // le tiroir s'ouvre via data-kb-drawer (data-kb-href fournit le repli natif),
 // tout en conservant le lien ID cliquable.
 func kbTableRow(k kb.KB) gomponents.Node {
+	titre, _ := cardTitle(k)
 	nodes := []gomponents.Node{
 		Class("h-11 hover:bg-g-block transition-colors border-b border-g-border cursor-pointer"),
 		Data("search", searchText(k)),
@@ -96,7 +97,7 @@ func kbTableRow(k kb.KB) gomponents.Node {
 				gomponents.Text(k.ID))),
 		Td(Class("px-4 text-xs text-g-text"), gomponents.Text(moduleSAPLabel(k))),
 		Td(Class("px-4 text-g-text"),
-			Div(Class("max-w-2xl truncate"), gomponents.Text(excerpt(k.Erreur, 90)))),
+			Div(Class("max-w-2xl truncate"), gomponents.Text(excerpt(titre, 90)))),
 		Td(Class("px-4 font-mono text-[11px] text-g-text"), gomponents.Text(firstTagOrNull(k))),
 		Td(Class("px-4 font-mono text-[11px] text-g-text"), gomponents.Text(firstTCodeOrNull(k))),
 		Td(Class("px-4 text-xs text-g-text text-right"),

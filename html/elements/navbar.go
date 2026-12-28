@@ -176,7 +176,7 @@ func NavbarCustom(elementList []NavbarElements, currentPath string, primary Navb
 	if hasCTA {
 		actions = append(actions,
 			A(Href(primary.Href),
-				Class("hidden md:inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-g-ink bg-g-accent hover:bg-g-cyan text-xs font-semibold transition-colors"),
+				Class("hidden md:inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-g-ink bg-g-accent text-xs font-semibold transition-colors"),
 				Span(Class("leading-none"), gomponents.Attr("aria-hidden", "true"), gomponents.Text("+")),
 				gomponents.Text(primary.Label),
 			),
@@ -199,7 +199,7 @@ func NavbarCustom(elementList []NavbarElements, currentPath string, primary Navb
 	if hasCTA {
 		mobileList = append(mobileList,
 			A(Href(primary.Href),
-				Class("mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-g-ink bg-g-accent hover:bg-g-cyan text-xs font-semibold transition-colors"),
+				Class("mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-g-ink bg-g-accent text-xs font-semibold transition-colors"),
 				Span(Class("leading-none"), gomponents.Attr("aria-hidden", "true"), gomponents.Text("+")),
 				gomponents.Text(primary.Label),
 			),

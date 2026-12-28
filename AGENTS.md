@@ -230,7 +230,9 @@ vue tableau dense optionnelle et un **drawer slide-over** pour le détail.
   (`home_search.go`, `inVisibleView` via `closest`) ne compte chaque KB
   qu'une seule fois, sur la vue visible. Une ligne = `h-9` + hover, ID
   mono cliquable, colonnes ID/Module/Titre/Tag/T-codes/Date
-  (tabular-nums).
+  (tabular-nums). La cellule « Titre » réutilise `cardTitle(k)` : 1re
+  ligne de l'Erreur, sinon 1re ligne des Notes, sinon « Sans titre
+  renseigné », tronquée à 90 runes via `excerpt`.
 - **Drawer** (routes, shell et fragment) : `GET /kb/panel?id=` sert le
   **fragment** `PageKBDetailPanel` (`html/pages/kb_panel.go`,
   `id="kb-panel"`, jamais layout/nav/doctype) réutilisant les builders de
@@ -322,8 +324,9 @@ compte utilisateur : l'isolation vient du poste/navigateur, pas du serveur.
   les articles locaux s'affichent AVEC les KB partagées, comptés dans
   « n/total » du moteur fuzzy (re-scan via `window.grzFuzzyRefresh`) ;
   **carte locale = clone exact de `kbCard`** (heading `ID · module · date`
-  avec module/T-codes dérivés par le serveur, titre = 1re ligne de
-  l'Erreur, extrait borné à 140, tag principal + premier T-code +
+  avec module/T-codes dérivés par le serveur, titre = `cardTitle` (1re
+  ligne de l'Erreur, sinon Notes, sinon « Sans titre renseigné »), extrait
+  borné à 140, tag principal + premier T-code +
   « Consulter → » dans le pied) et **ligne tableau = clone de
   `kbTableRow`** ; purge de l'injection précédente via `data-local-entry`,
   bascule de l'état vide via `#kb-empty` ; un filtre tag actif
@@ -1155,6 +1158,12 @@ There is no Tailwind CDN or Node toolchain.
   `--shadow-card-hover`, `--shadow-drawer`). La feuille inline est chargée
   APRÈS Tailwind : une classe composant écrase les utilitaires de même
   spécificité (`.kb-card.hidden` neutralise bien la classe `hidden`).
+  Le survol d'un bouton primaire (et du CTA navbar) conserve le fond
+  `g-accent` : basculer sur `g-cyan` ferait tomber le texte `g-ink` à
+  2.05:1 en thème clair. `.nord-input.nord-select.w-full { width: 100%; }`
+  rétablit explicitement la pleine largeur des sélecteurs de recherche
+  (classe `w-full`), tandis que `.nord-input.nord-select` seul reste en
+  `width: auto` (sélecteurs compacts : tri d'accueil, composeur journal).
 - **Journal de la migration Nord** : `docs/plan-nord.md` (fait / reste à
   faire, backlog B documenté hors périmètre A).
 - Source of truth for typography: Plus Jakarta Sans (body) and JetBrains

@@ -483,7 +483,6 @@ select.field-error:focus-visible {
 	text-decoration: none;
 	transition: background-color 160ms var(--ease-settle), transform 120ms var(--ease-settle);
 }
-.nord-btn-primary:hover:not(:disabled) { background-color: var(--g-cyan); }
 .nord-btn-primary:active:not(:disabled) { transform: translateY(1px); }
 .nord-btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
 .nord-btn-primary.hidden { display: none; }
@@ -601,6 +600,10 @@ select.field-error:focus-visible {
 	line-height: 1.25;
 	cursor: pointer;
 }
+/* Le sélecteur compact peut opter pour la pleine largeur (formulaires de
+   recherche) via l'utilitaire w-full : la règle composant explicite prime
+   sur le width:auto compact. */
+.nord-input.nord-select.w-full { width: 100%; }
 
 /* Messages de validation sous le champ fautif (remplis par uiActionsScript). */
 .field-message {

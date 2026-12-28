@@ -266,3 +266,27 @@ func TestKBGraphLegendAndEmptyState(t *testing.T) {
 		}
 	}
 }
+
+// TestNordSelectFullWidthOverride : les formulaires de recherche utilisent
+// .nord-input.nord-select.w-full ; la feuille inline doit rétablir 100 % de
+// largeur sans casser le width:auto des sélecteurs compacts.
+func TestNordSelectFullWidthOverride(t *testing.T) {
+	html := renderedPage(t, layout("T", "/", nil))
+
+	full := cssRuleBody(t, html, ".nord-input.nord-select.w-full")
+	if !strings.Contains(full, "width: 100%") {
+		t.Errorf("%s sans width: 100%% :\n%s", ".nord-input.nord-select.w-full", full)
+	}
+
+	compact := cssRuleBody(t, html, ".nord-input.nord-select {")
+	if !strings.Contains(compact, "width: auto") {
+		t.Errorf("règle compacte .nord-input.nord-select modifiée :\n%s", compact)
+	}
+
+	search := renderedPage(t, PageKBSearch("/kb/search", dto.KBSearchPage{
+		KnownTags: []string{"mm"},
+	}))
+	if !strings.Contains(search, `class="nord-input nord-select w-full text-sm"`) {
+		t.Errorf("le sélecteur Tag de /kb/search ne porte plus nord-select + w-full:\n%s", search)
+	}
+}

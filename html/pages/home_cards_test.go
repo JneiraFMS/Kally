@@ -193,3 +193,36 @@ func TestFuzzyCountsPerVisibleView(t *testing.T) {
 		t.Errorf("moteur fuzzy sans rattachement au conteneur visible (closest)")
 	}
 }
+
+// TestKbTableRowTitreFallbackNotes : une KB sans Erreur (création libre)
+// affiche la 1re ligne des Notes dans la colonne Titre du tableau serveur.
+func TestKbTableRowTitreFallbackNotes(t *testing.T) {
+	k, err := kb.NewKB("KB-0001", "", "Première ligne des notes\nsuite", "", "mm")
+	if err != nil {
+		t.Fatalf("NewKB(): %v", err)
+	}
+
+	html := renderedPage(t, kbTableRow(k))
+
+	if !strings.Contains(html, `max-w-2xl truncate">Première ligne des notes</div>`) {
+		t.Errorf("colonne Titre sans le repli Notes :\n%s", html)
+	}
+	if strings.Contains(html, `max-w-2xl truncate"></div>`) {
+		t.Errorf("colonne Titre vide alors que les Notes portent un titre:\n%s", html)
+	}
+}
+
+// TestKbTableRowTitreSansTitre : sans Erreur ni Notes, la colonne Titre
+// affiche le libellé de repli partagé.
+func TestKbTableRowTitreSansTitre(t *testing.T) {
+	k, err := kb.NewKB("KB-0002", "", "", "", "mm")
+	if err != nil {
+		t.Fatalf("NewKB(): %v", err)
+	}
+
+	html := renderedPage(t, kbTableRow(k))
+
+	if !strings.Contains(html, "Sans titre renseigné") {
+		t.Errorf("colonne Titre sans libellé de repli :\n%s", html)
+	}
+}

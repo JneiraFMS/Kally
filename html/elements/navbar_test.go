@@ -120,6 +120,23 @@ func TestNavbarCustomActions(t *testing.T) {
 	}
 }
 
+// TestNavbarCTAHoverKeepsAccentFill : le survol du CTA ne doit pas basculer
+// sur g-cyan avec g-ink (contraste 2.05:1 en thème clair).
+func TestNavbarCTAHoverKeepsAccentFill(t *testing.T) {
+	html := navbarHTML(t)
+	// Literal découpé : le scan Tailwind lit aussi les tests Go et garderait
+	// la classe obsolète dans web/static/tailwind.css.
+	obsolete := "hover:bg-g-" + "cyan"
+	if strings.Contains(html, obsolete) {
+		t.Errorf("CTA navbar : %s introduit g-ink sur g-cyan (2.05:1 en clair)", obsolete)
+	}
+	for _, want := range []string{"bg-g-accent", "text-g-ink"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("CTA navbar sans %q", want)
+		}
+	}
+}
+
 // TestNavbarCustomNoCTA : un NavbarPrimary zéro ne rend aucun CTA — la
 // navbar reste utilisable sans action de création (pages annexes).
 func TestNavbarCustomNoCTA(t *testing.T) {
