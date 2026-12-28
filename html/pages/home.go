@@ -83,20 +83,53 @@ func sortAttrs(k kb.KB) []gomponents.Node {
 	}
 }
 
-// kbStatsLine résume la liste reçue en ligne mono tabular-nums :
-// « N fiches · N tags · N modulées · N avec T-code ».
-func kbStatsLine(kbs []kb.KB) string {
-	modulated, withTCode := 0, 0
+// kbStats agrège les compteurs affichés dans le masthead de l'accueil.
+type kbStats struct {
+	fiches    int
+	tags      int
+	modulated int
+	withTCode int
+}
+
+func countKBStats(kbs []kb.KB) kbStats {
+	stats := kbStats{fiches: len(kbs), tags: len(allTags(kbs))}
 	for _, k := range kbs {
 		if moduleSAP(k.Tags) != "" {
-			modulated++
+			stats.modulated++
 		}
 		if len(kBTcodes(k)) > 0 {
-			withTCode++
+			stats.withTCode++
 		}
 	}
-	return fmt.Sprintf("%d fiches · %d tags · %d modulées · %d avec T-code",
-		len(kbs), len(allTags(kbs)), modulated, withTCode)
+	return stats
+}
+
+// countLabel accorde le libellé d'une métrique (singulier seulement pour 1).
+func countLabel(n int, singular, plural string) string {
+	if n == 1 {
+		return singular
+	}
+	return plural
+}
+
+// kbMetric rend une métrique texte nu : valeur mono tabular-nums et libellé
+// lisible, sans pilule.
+func kbMetric(value int, label string) gomponents.Node {
+	return Div(Class("console-metric"),
+		Span(Class("console-metric-value"), gomponents.Text(strconv.Itoa(value))),
+		Span(Class("console-metric-label"), gomponents.Text(label)),
+	)
+}
+
+// kbMetrics rend la synthèse de l'accueil en quatre métriques texte nu.
+func kbMetrics(kbs []kb.KB) gomponents.Node {
+	stats := countKBStats(kbs)
+	return Div(Class("console-metrics"),
+		kbMetric(stats.fiches, countLabel(stats.fiches, "Fiche", "Fiches")),
+		kbMetric(stats.tags, countLabel(stats.tags, "Tag", "Tags")),
+		kbMetric(stats.modulated, countLabel(stats.modulated, "Modulée", "Modulées")),
+		kbMetric(stats.withTCode, "Avec T-code"),
+	)
 }
 
 // PageAccueil affiche la page d'accueil : barre d'outils (titre, synthèse
@@ -117,21 +150,25 @@ func PageAccueil(currentPath string, kbs []kb.KB, filtreTags ...string) gomponen
 	// (Dossier local remonté du pied de page + Nouvelle KB libre). Le CTA
 	// primaire « Créer une KB » vit dans la navbar.
 	header := []gomponents.Node{
-		Div(Class("flex items-start justify-between gap-4 flex-wrap"),
-			Div(Class("space-y-1"),
-				H1(Class("text-2xl font-semibold tracking-tight text-g-hi"),
-					gomponents.Text("Bases de connaissances")),
-				P(Class("text-sm text-g-text"),
-					gomponents.Text("Fiches d'incidents SAP/ERP : symptômes, cause racine et résolution.")),
-				P(Class("font-mono text-xs text-g-text tabular-nums"),
-					gomponents.Text(kbStatsLine(kbs))),
-			),
-			Div(Class("flex items-center gap-2 flex-wrap"),
-				PageLocalBar(),
-				A(Href("/kb/new/quick"),
-					Class("nord-btn-secondary"),
-					Span(Class("leading-none"), gomponents.Attr("aria-hidden", "true"), gomponents.Text("+")),
-					gomponents.Text("Nouvelle KB libre"),
+		Div(Class("pb-5 border-b border-g-border"),
+			Div(Class("flex items-start justify-between gap-4 flex-wrap"),
+				Div(Class("min-w-0 space-y-2"),
+					Div(Class("flex items-center gap-3"),
+						Span(Class("kb-masthead-bar"), gomponents.Attr("aria-hidden", "true")),
+						H1(Class("text-2xl sm:text-3xl font-semibold tracking-tight text-g-hi"),
+							gomponents.Text("Bases de connaissances")),
+					),
+					P(Class("max-w-2xl text-sm text-g-text"),
+						gomponents.Text("Fiches d'incidents SAP/ERP : symptômes, cause racine et résolution.")),
+					kbMetrics(kbs),
+				),
+				Div(Class("flex items-center gap-2 flex-wrap"),
+					PageLocalBar(),
+					A(Href("/kb/new/quick"),
+						Class("nord-btn-secondary"),
+						Span(Class("leading-none"), gomponents.Attr("aria-hidden", "true"), gomponents.Text("+")),
+						gomponents.Text("Nouvelle KB libre"),
+					),
 				),
 			),
 		),

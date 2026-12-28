@@ -403,6 +403,31 @@ func graphControls() gomponents.Node {
 	)
 }
 
+// graphInspectionIcon est le repère visuel du panneau d'inspection
+// (réticule décoratif, masqué aux technologies d'assistance).
+func graphInspectionIcon() gomponents.Node {
+	return gomponents.El("svg",
+		Class("w-4 h-4"),
+		gomponents.Attr("viewBox", "0 0 24 24"),
+		gomponents.Attr("fill", "none"),
+		gomponents.Attr("stroke", "currentColor"),
+		gomponents.Attr("stroke-width", "1.8"),
+		gomponents.Attr("stroke-linecap", "round"),
+		gomponents.Attr("stroke-linejoin", "round"),
+		gomponents.El("circle", gomponents.Attr("cx", "12"), gomponents.Attr("cy", "12"), gomponents.Attr("r", "3")),
+		gomponents.El("path", gomponents.Attr("d", "M12 2v4M12 18v4M2 12h4M18 12h4")),
+	)
+}
+
+// graphStat rend un compteur du panneau d'inspection : valeur mono
+// tabular-nums et libellé accordé.
+func graphStat(value int, label string) gomponents.Node {
+	return Div(Class("kg-stat"),
+		Span(Class("kg-stat-value"), gomponents.Text(strconv.Itoa(value))),
+		Span(Class("kg-stat-label"), gomponents.Text(label)),
+	)
+}
+
 // graphInspectionPanel résume le graphe et accueille le détail du nœud
 // survolé/sélectionné (aria-live pour les lecteurs d'écran).
 func graphInspectionPanel(graph kb.Graph, kbs []kb.KB) gomponents.Node {
@@ -420,24 +445,30 @@ func graphInspectionPanel(graph kb.Graph, kbs []kb.KB) gomponents.Node {
 			linkCount++
 		}
 	}
-	stats := strconv.Itoa(len(kbs)) + " KB · " +
-		strconv.Itoa(tagCount) + " tags · " +
-		strconv.Itoa(tcodeCount) + " T-codes · " +
-		strconv.Itoa(linkCount) + " liens"
 	defaultDetail := "Survolez ou sélectionnez un nœud pour afficher son détail."
-	return Div(ID("kg-inspection"), Class("nord-surface p-5 space-y-3"),
-		Div(Class("flex items-baseline justify-between gap-2 flex-wrap"),
-			H2(Class("text-sm font-semibold text-g-hi"), gomponents.Text("Inspection du graphe")),
-			P(Class("font-mono text-xs text-g-text tabular-nums"), Data("kg-stats", "1"), gomponents.Text(stats)),
+	return Div(ID("kg-inspection"), Class("kg-inspection"),
+		Div(Class("flex items-center gap-3"),
+			Span(Class("kg-inspection-mark"), gomponents.Attr("aria-hidden", "true"), graphInspectionIcon()),
+			H2(Class("text-sm font-semibold tracking-tight text-g-hi"),
+				gomponents.Text("Inspection du graphe")),
 		),
-		P(Class("text-xs text-g-text"),
+		Div(Class("kg-stats"), Data("kg-stats", "1"),
+			graphStat(len(kbs), countLabel(len(kbs), "KB", "KB")),
+			graphStat(tagCount, countLabel(tagCount, "tag", "tags")),
+			graphStat(tcodeCount, countLabel(tcodeCount, "T-code", "T-codes")),
+			graphStat(linkCount, countLabel(linkCount, "lien", "liens")),
+		),
+		P(Class("text-xs leading-relaxed text-g-text"),
 			gomponents.Text("Survolez ou sélectionnez un nœud : son détail s'affiche ici. Cliquez une KB pour ouvrir sa fiche ; cliquez un tag ou un T-code pour le sélectionner."),
 		),
-		P(ID("kg-inspection-detail"),
-			Class("text-sm text-g-hi min-h-[1.5rem] break-words"),
-			gomponents.Attr("aria-live", "polite"),
-			Data("kg-default", defaultDetail),
-			gomponents.Text(defaultDetail),
+		Div(Class("kg-readout"),
+			P(Class("kg-readout-label"), gomponents.Text("Nœud inspecté")),
+			P(ID("kg-inspection-detail"),
+				Class("text-sm text-g-hi min-h-[1.5rem] break-words"),
+				gomponents.Attr("aria-live", "polite"),
+				Data("kg-default", defaultDetail),
+				gomponents.Text(defaultDetail),
+			),
 		),
 	)
 }

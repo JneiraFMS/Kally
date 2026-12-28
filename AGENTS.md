@@ -191,9 +191,11 @@ d'alias). `Erreur` reste une trace brute, jamais liée.
   uniquement, dérivés par `kb.KBTCodes`), avec arêtes KB–Tag, KB–T-code et
   liens `[[...]]` KB–KB pointillés (`kg-edge-link`). Les tags partagés ne
   créent plus d'arête directe KB–KB (ils passent par leur nœud Tag). Le
-  panneau « Inspection du graphe » résume compteurs/aide/détail
-  (`aria-live`) ; les contrôles (bascules Tags/T-codes, zoom ± /
-  Réinitialiser) sont masqués sans JS et révélés par le script. La fiche
+  panneau « Inspection du graphe » (`.kg-inspection` : repère réticule,
+  compteurs en grille `.kg-stats`/`.kg-stat`, encadré `.kg-readout` pour le
+  détail `aria-live`) résume compteurs/aide/détail ; les contrôles (bascules
+  Tags/T-codes, zoom ± / Réinitialiser) sont masqués sans JS et révélés par
+  le script. La fiche
   détail n'embarque plus de mini-graphe : la section « KB liées » et le
   graphe global suffisent.
 - Les liens wiki du journal sont résolus côté serveur via `KnownIDs`
@@ -1257,8 +1259,10 @@ simulées.
   `#88C0D0` (`after:bg-g-cyan`), bascule Soleil/Lune 36×36 (`w-9 h-9`,
   `surface-elevated` + bordure, `aria-label`), CTA unique « Créer une KB »,
   conteneur `max-w-6xl`, menu mobile propre sous `md`.
-- **Accueil** : ligne de synthèse mono `tabular-nums` (`kbStatsLine` :
-  `N fiches · N tags · N modulées · N avec T-code`), actions titre =
+- **Accueil** : masthead avec repère Frost `.kb-masthead-bar`, filet bas et
+  synthèse en métriques texte nu `.console-metrics`/`.console-metric`
+  (`countKBStats` + `kbMetrics`, valeurs mono tabular-nums et libellés
+  accordés, aucune pilule), actions titre =
   Dossier local (remonté) + `+ Nouvelle KB libre`, bandeau informatif non
   bloquant si File System Access absent, recherche `flex-1` avec raccourci
   `/`, bouton d'effacement et compteur `affichées/total`, tri

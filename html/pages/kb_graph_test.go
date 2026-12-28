@@ -160,7 +160,16 @@ func TestPageKBGraphInspectionAndControls(t *testing.T) {
 
 	for _, want := range []string{
 		"Inspection du graphe",
-		"2 KB · 1 tags · 1 T-codes · 1 liens",
+		`class="kg-inspection"`,
+		`class="kg-inspection-mark"`,
+		`class="kg-stats"`,
+		`data-kg-stats="1"`,
+		`class="kg-stat-value"`,
+		`class="kg-stat-label"`,
+		">tag<",
+		">T-code<",
+		">lien<",
+		`class="kg-readout"`,
 		`id="kg-inspection-detail"`,
 		`aria-live="polite"`,
 		`id="kg-controls"`,

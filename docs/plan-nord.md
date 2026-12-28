@@ -103,6 +103,7 @@ données/contrats backend sont documentées en backlog B et non simulées.
 | 28/12/2026 | Rétroliens du journal : `domain/journal.Backlinks` (KB liée explicite ou wikilink `[[ID]]`, dédupliqués), `KBService.Detail` + DTO, section « Journal lié » de la fiche KB et du tiroir | Fait |
 | 28/12/2026 | `golangci-lint` installé depuis la source, `golangci-lint run` propre (variable `tableHeaders` inutilisée retirée) | Fait |
 | 28/12/2026 | Revue visuelle dark/light et 18 captures de référence dans `docs/captures/nord/` (placeholder d'accueil raccourci) | Fait |
+| 28/12/2026 | Style console : masthead d'accueil (repère Frost, filet, métriques texte nu) et panneau « Inspection du graphe » (réticule, grille de compteurs, encadré de lecture) | Fait |
 
 ## Option B — livrée
 

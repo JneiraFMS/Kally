@@ -687,6 +687,128 @@ select.field-error:focus-visible {
 	border-top: 1px solid var(--g-border);
 }
 
+/* Masthead de l'accueil : repère vertical Frost et métriques texte nu
+   (valeur mono + libellé, aucune pilule). */
+.kb-masthead-bar {
+	width: 3px;
+	height: 1.9rem;
+	flex-shrink: 0;
+	border-radius: 999px;
+	background: linear-gradient(180deg, var(--g-cyan), var(--g-accent));
+}
+.console-metrics {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.4rem 1.25rem;
+	padding-top: 0.15rem;
+}
+.console-metric {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 0.35rem;
+	white-space: nowrap;
+}
+.console-metric + .console-metric {
+	padding-left: 1.25rem;
+	border-left: 1px solid var(--g-border);
+}
+.console-metric-value {
+	font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+	font-variant-numeric: tabular-nums;
+	font-size: 0.875rem;
+	font-weight: 600;
+	line-height: 1.2;
+	color: var(--g-hi);
+}
+.console-metric-label {
+	font-size: 0.6875rem;
+	font-weight: 500;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	line-height: 1.2;
+	color: var(--g-text);
+}
+
+/* Panneau « Inspection du graphe » : surface console avec filet Frost,
+   compteurs en grille et encadré de lecture du nœud inspecté. */
+.kg-inspection {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+	overflow: hidden;
+	padding: 1.25rem;
+	background: linear-gradient(180deg, color-mix(in srgb, var(--g-cyan) 7%, var(--g-widget)), var(--g-widget) 7.5rem);
+	border: 1px solid var(--g-border);
+	border-radius: var(--radius-md);
+}
+.kg-inspection::before {
+	content: "";
+	position: absolute;
+	inset: 0 0 auto 0;
+	height: 2px;
+	background: linear-gradient(90deg, var(--g-cyan), var(--g-accent) 55%, transparent);
+	pointer-events: none;
+}
+.kg-inspection-mark {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2rem;
+	height: 2rem;
+	flex-shrink: 0;
+	border: 1px solid var(--g-border);
+	border-radius: var(--radius-sm);
+	background-color: var(--g-block);
+	color: var(--g-cyan);
+}
+.kg-stats {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.5rem;
+}
+.kg-stat {
+	display: flex;
+	flex-direction: column;
+	gap: 0.15rem;
+	padding: 0.6rem 0.7rem;
+	border: 1px solid var(--g-border);
+	border-radius: var(--radius-sm);
+	background-color: var(--g-block);
+}
+.kg-stat-value {
+	font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+	font-variant-numeric: tabular-nums;
+	font-size: 1rem;
+	font-weight: 600;
+	line-height: 1.15;
+	color: var(--g-hi);
+}
+.kg-stat-label {
+	font-size: 0.6875rem;
+	font-weight: 500;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	line-height: 1.2;
+	color: var(--g-text);
+}
+.kg-readout {
+	padding: 0.75rem 0.85rem;
+	border: 1px solid var(--g-border);
+	border-left: 2px solid var(--g-cyan);
+	border-radius: var(--radius-sm);
+	background-color: var(--g-block);
+}
+.kg-readout-label {
+	margin: 0 0 0.35rem;
+	font-size: 0.6875rem;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--g-text);
+}
+
 /* Filtres tags segmentés : l'état actif porte un fond Frost translucide et
    une bordure/texte Frost (aucune pilule). */
 .tag-chip {

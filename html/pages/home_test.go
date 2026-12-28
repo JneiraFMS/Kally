@@ -210,6 +210,33 @@ func TestPageAccueilToolbar(t *testing.T) {
 	}
 }
 
+// TestPageAccueilMastheadMetrics : l'en-tête de l'accueil porte le repère
+// visuel de masthead, un filet de séparation et la synthèse en métriques
+// texte nu (valeur mono + libellé, zéro pilule).
+func TestPageAccueilMastheadMetrics(t *testing.T) {
+	kbs := []kb.KB{mustCardKB(t, "KB06644754", "cc_flow")}
+	html := renderedPage(t, PageAccueil("/", kbs, ""))
+
+	for _, want := range []string{
+		"kb-masthead-bar",
+		"console-metrics",
+		"console-metric-value",
+		"console-metric-label",
+		"Fiche",
+		"Tag",
+		"Modulée",
+		"Avec T-code",
+		"border-b border-g-border",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("masthead d'accueil sans %q:\n%s", want, html)
+		}
+	}
+	if strings.Count(html, `class="console-metric"`) != 4 {
+		t.Errorf("attendu 4 métriques d'accueil:\n%s", html)
+	}
+}
+
 // TestPageAccueilFiltreTagSegmenté : les tags de filtrage sont des boutons
 // segmentés ; le tag actif est marqué (plein accent + aria-pressed) et
 // pointe vers l'URL SANS lui (retrait) ; les inactifs pointent vers
