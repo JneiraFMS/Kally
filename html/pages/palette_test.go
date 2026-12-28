@@ -19,75 +19,84 @@ var themeTokenNames = []string{
 	"g-bg", "g-widget", "g-block", "g-hover", "g-border", "g-sep",
 	"g-code", "g-accent", "g-accent-dim", "g-accent-text", "g-cyan",
 	"g-hi", "g-text", "g-base", "g-muted", "g-subdue", "g-negative",
-	"g-negative-text", "g-positive", "g-positive-text", "g-ink",
+	"g-negative-text", "g-warning", "g-positive", "g-positive-text", "g-ink",
 	"g-syn-keyword", "g-syn-string", "g-syn-comment", "g-syn-error",
+	"g-syn-number", "g-syn-fn", "g-syn-type",
 }
 
-// wantPaletteValues : valeurs canoniques attendues du thème dark (la base
-// actuelle : fond type Dracula, cartes #21222c, accent teal #087F8C) —
+// wantPaletteValues : valeurs canoniques attendues du thème dark (Nord
+// Dark : fond Polar Night 0 #2e3440, cartes #3b4252, accent #81a1c1) —
 // dérive interdite. g-code est une couche PLUS PROFONDE que la carte ;
-// g-negative-text / g-ink / g-syn-comment sont les variantes calibrées
-// AA (>= 4.5:1) de leurs tons bruts.
+// g-negative-text / g-positive-text / g-accent-text / g-ink / g-syn-* sont
+// les variantes calibrées AA (>= 4.5:1 sur toutes les surfaces utilisées).
 var wantPaletteValues = map[string]string{
-	"g-bg":            "#282a36", // Background
-	"g-widget":        "#21222c", // carte
-	"g-block":         "#343746", // surface secondaire
-	"g-hover":         "#44475a", // Current Line / Hover
-	"g-border":        "#44475a", // filet
-	"g-sep":           "#6272a4", // separator
-	"g-code":          "#17181f", // code : couche profonde
-	"g-accent":        "#087F8C", // Teal
-	"g-accent-dim":    "#0c3d42", // Teal muted
-	"g-accent-text":   "#2dd6c5", // Teal éclairci AA sur surfaces sombres
-	"g-cyan":          "#8be9fd", // focus ring
-	"g-hi":            "#f8f8f2", // Foreground
-	"g-text":          "#e0e0e0", // Main text
-	"g-base":          "#f8f8f2", // Base text
-	"g-muted":         "#a6a6b3", // Muted text (décoratif)
-	"g-subdue":        "#6272a4", // Subdued text (décoratif)
-	"g-negative":      "#ff5555", // Red
-	"g-negative-text": "#ff7d7d", // Light red AA sur g-block
-	"g-positive":      "#50fa7b", // Green
-	"g-positive-text": "#69ff94", // Light green
+	"g-bg":            "#2e3440",
+	"g-widget":        "#3b4252",
+	"g-block":         "#434c5e",
+	"g-hover":         "#434c5e",
+	"g-border":        "#4c566a",
+	"g-sep":           "#4c566a",
+	"g-code":          "#262b36",
+	"g-accent":        "#81a1c1",
+	"g-accent-dim":    "#3b4a5c",
+	"g-accent-text":   "#93c8d6",
+	"g-cyan":          "#88c0d0",
+	"g-hi":            "#eceff4",
+	"g-text":          "#d8dee9",
+	"g-base":          "#e5e9f0",
+	"g-muted":         "#9aa5b8",
+	"g-subdue":        "#7b88a1",
+	"g-negative":      "#bf616a",
+	"g-negative-text": "#efa9b0",
+	"g-warning":       "#ebcb8b",
+	"g-positive":      "#a3be8c",
+	"g-positive-text": "#aecb95",
 
-	"g-ink": "#ffffff", // encre claire sur l'accent teal (AA)
+	"g-ink": "#2e3440",
 
-	"g-syn-keyword": "#ff79c6",
-	"g-syn-string":  "#f1fa8c",
-	"g-syn-comment": "#7c87b8",
-	"g-syn-error":   "#ff5555",
+	"g-syn-keyword": "#81a1c1",
+	"g-syn-string":  "#a3be8c",
+	"g-syn-comment": "#8a97ae",
+	"g-syn-error":   "#d78189",
+	"g-syn-number":  "#b48ead",
+	"g-syn-fn":      "#88c0d0",
+	"g-syn-type":    "#8fbcbb",
 }
 
-// wantLightValues : mode clair — fond quasi-blanc, cartes blanches,
-// accents assombris pour la lisibilité (>= 4.5:1 sur les surfaces claires).
+// wantLightValues : mode clair — Nord Light (fond Snow Storm 2 #eceff4,
+// cartes #f8f9fc, accents Frost assombris pour la lisibilité >= 4.5:1).
 var wantLightValues = map[string]string{
-	"g-bg":            "#fcfcfd",
-	"g-widget":        "#ffffff",
-	"g-block":         "#F0F7F7", // surface secondaire (teinte teal claire)
-	"g-hover":         "#e6eff0",
-	"g-border":        "#e1ebde",
-	"g-sep":           "#c8d8c5",
-	"g-code":          "#f0f7f7",
-	"g-accent":        "#087F8C", // teal : encre blanche AA
-	"g-accent-dim":    "#d5ecea",
-	"g-accent-text":   "#056a5f",
-	"g-cyan":          "#008fb2",
-	"g-hi":            "#282a36",
-	"g-text":          "#44475a",
-	"g-base":          "#343746",
-	"g-muted":         "#77778b",
-	"g-subdue":        "#a6a6b3",
-	"g-negative":      "#d83b52",
-	"g-negative-text": "#b52b43",
-	"g-positive":      "#168b55",
-	"g-positive-text": "#087443",
+	"g-bg":            "#eceff4",
+	"g-widget":        "#f8f9fc",
+	"g-block":         "#e5e9f0",
+	"g-hover":         "#e5e9f0",
+	"g-border":        "#d8dee9",
+	"g-sep":           "#d8dee9",
+	"g-code":          "#e5e9f0",
+	"g-accent":        "#81a1c1",
+	"g-accent-dim":    "#d7e0eb",
+	"g-accent-text":   "#43648c",
+	"g-cyan":          "#43648c",
+	"g-hi":            "#2e3440",
+	"g-text":          "#4c566a",
+	"g-base":          "#2e3440",
+	"g-muted":         "#5a657b",
+	"g-subdue":        "#7b8699",
+	"g-negative":      "#bf616a",
+	"g-negative-text": "#943943",
+	"g-warning":       "#7a5c12",
+	"g-positive":      "#a3be8c",
+	"g-positive-text": "#476835",
 
-	"g-ink": "#ffffff",
+	"g-ink": "#2e3440",
 
-	"g-syn-keyword": "#a626a4",
-	"g-syn-string":  "#136f34",
-	"g-syn-comment": "#5f5f74",
-	"g-syn-error":   "#b02b41",
+	"g-syn-keyword": "#43648c",
+	"g-syn-string":  "#476835",
+	"g-syn-comment": "#5b6578",
+	"g-syn-error":   "#943943",
+	"g-syn-number":  "#7a5473",
+	"g-syn-fn":      "#3c6d7a",
+	"g-syn-type":    "#43648c",
 }
 
 // TestThemePalettes : les deux palettes couvrent exactement les mêmes
@@ -146,7 +155,7 @@ func TestGeneratedStylesheetUsesVars(t *testing.T) {
 			t.Errorf("tailwind.css généré sans %s", rule)
 		}
 	}
-	for _, rule := range []string{".w-10", ".shrink-0"} {
+	for _, rule := range []string{".w-9", ".shrink-0"} {
 		if !strings.Contains(css, rule) {
 			t.Errorf("tailwind.css généré sans la classe utilisée %s", rule)
 		}

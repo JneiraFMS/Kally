@@ -1067,14 +1067,29 @@ The styles come from a **locally generated** stylesheet, embedded in the
 binary via `go:embed` (`web/assets.go`, served at `GET /assets/tailwind.css`).
 There is no Tailwind CDN or Node toolchain.
 
-- Source of truth for colors: `html/pages/palette.go` (Kally tokens —
-  Dracula-flavoured dark `#282a36` canvas / `#21222c` cards / teal
-  `#087F8C` accents with light ink on them; near-white `#fcfcfd` canvas /
-  white cards in light, accents deepened for AA — dark text variant
-  `#2dd6c5`, light text variant `#056a5f`). Every text/background
-  pair is validated at 4.5:1 by `html/pages/contrast_test.go`.
+- Source of truth for colors: `html/pages/palette.go` (**Nord** Dark /
+  Nord Light — Polar Night canvas `#2e3440` / surfaces `#3b4252` / élevées
+  `#434c5e` / Frost accent `#81a1c1` avec encre sombre `#2e3440` ; en clair
+  Snow Storm `#eceff4`, surfaces `#f8f9fc` / `#e5e9f0`, accents Frost
+  assombris pour tenir AA). 29 tokens `g-*` (`g-warning` ajouté), dont les
+  trois familles Chroma `g-syn-number`, `g-syn-fn`, `g-syn-type`. Every
+  text/background pair is validated at 4.5:1 by
+  `html/pages/contrast_test.go`.
   `tailwind.config.js` mirrors them — tests (`html/pages/palette_test.go`)
   fail if the two drift apart.
+- **Composants du design system** (CSS inline dans `layout.go`, variables
+  CSS `--g-*` uniquement, aucune couleur hex en dur) : `.nord-surface`,
+  `.nord-btn-primary` (fond `g-accent`, texte `g-ink`), `.nord-btn-secondary`
+  (surface `g-block` bordée), `.nord-btn-danger`, `.nord-input` (surface
+  `g-widget`, focus cyan), `.kb-card` (carte bordée, hover ombre/translation),
+  `#kb-drawer*`. Les pages et les clones JS (`local_kb.go`) utilisent ces
+  classes plutôt que de réécrire les styles ad hoc ; rayons, easing et ombres
+  sont des variables statiques (`--radius-sm/md/lg`, `--ease-settle`,
+  `--shadow-card-hover`, `--shadow-drawer`). La feuille inline est chargée
+  APRÈS Tailwind : une classe composant écrase les utilitaires de même
+  spécificité (`.kb-card.hidden` neutralise bien la classe `hidden`).
+- **Journal de la migration Nord** : `docs/plan-nord.md` (fait / reste à
+  faire, backlog B documenté hors périmètre A).
 - Source of truth for typography: Plus Jakarta Sans (body) and JetBrains
   Mono (IDs `KB…`/`INC…`, SAP T-codes, tabular counters), variable fonts
   self-hosted in `web/assets/fonts/*.woff2` (`go:embed`, served at
@@ -1104,18 +1119,29 @@ There is no Tailwind CDN or Node toolchain.
   do not hard-code hex colors in CSS strings; change the values in
   `palette.go` instead.
 
-### Theming & Palette (Phases 3–4)
+### Theming & Palette (Nord)
 
 - Colors are **CSS variables** (`--g-*`), generated in the inline `<style>`
-  by `layout.go` (`themeCSSRules`): `:root` = Kally obsidian dark
-  (default), `[data-theme="light"]` = slate/white light ladder.
-  `palette.go` holds both maps (`paletteDark`, `paletteLight`) — same token
-  set, tests fail on drift (`TestThemePalettes`, `TestLayoutThemeVarRules`).
+  by `layout.go` (`themeCSSRules`): `:root` = Nord Dark (default),
+  `[data-theme="light"]` = Nord Light. `palette.go` holds both maps
+  (`paletteDark`, `paletteLight`) — same 29-token set, tests fail on drift
+  (`TestThemePalettes`, `TestLayoutThemeVarRules`).
+- **Palette sémantique** : `:root` (Nord Dark) et `[data-theme="light"]`
+  (Nord Light) déclarent les 12 variables `--color-*` (`background`,
+  `surface`, `surface-elevated`, `text-primary`, `text-secondary`, `border`,
+  `primary`, `primary-hover`, `success`, `warning`, `danger`, `info`) en
+  plus des alias `--g-*` (mapping dans `palette.go`, `semanticAliasFor`).
+  Les composants consomment `--g-*` ; les `--color-*` exposent la sémantique
+  du thème (utile pour les nouveaux styles ou intégrations).
 - Tailwind tokens in `tailwind.config.js` reference `var(--g-*)`; the theme
   is switched at runtime via `<html data-theme="light|dark">` set by the
   **anti-FOUC init script** (place it BEFORE the stylesheet link) and the
-  navbar toggle (`#theme-toggle`, persisted in localStorage `grz-theme`).
-  Default follows `prefers-color-scheme`.
+  navbar toggle (`#theme-toggle`, carré bordé `w-9 h-9`, persisté dans
+  localStorage `grz-theme`). Default follows `prefers-color-scheme`.
+  `#theme-toggle` ne déclare ni `background` ni `border` (les utilitaires
+  portent le style). La navbar est éditoriale : marque « Kally » sans
+  sous-titre, item actif souligné `after:bg-g-cyan`, CTA primaire `g-accent`
+  avec « + » `aria-hidden`.
 - SVG colors must go through **CSS classes** (`kg-edge`, `kg-dot`,
   `kg-label` set in the SVG stylesheet, colors `var(--g-*)`) — presentation
   attributes cannot use `var()`.
@@ -1123,8 +1149,9 @@ There is no Tailwind CDN or Node toolchain.
   mode** (`chromahtml.WithClasses(true)`, prefix `chroma-`) — never inline
   colors. Token-family colors live in the inline stylesheet (`.chroma-*`)
   and MUST use the `g-syn-*` tokens (`g-syn-keyword`, `g-syn-string`,
-  `g-syn-comment`, `g-syn-error`) or `g-hi` — never `g-cyan`, `g-positive`,
-  `g-text` or `g-negative-text`, which do not reach 4.5:1 on `g-code`.
+  `g-syn-comment`, `g-syn-error`, `g-syn-number`, `g-syn-fn`,
+  `g-syn-type`) or `g-hi` — never `g-cyan`, `g-positive`, `g-text` or
+  `g-negative-text`, which do not reach 4.5:1 on `g-code`.
   Extended families (kd/kt/fm/mb/…): update the rules in `layout.go` when a
   new lexer family shows up unstyled.
 
@@ -1139,14 +1166,17 @@ There is no Tailwind CDN or Node toolchain.
   fills). Any **text** using those hues MUST use `g-accent-text` /
   `g-negative-text`, which are tuned per theme for contrast.
 - `g-ink` is reserved for text placed on `g-accent` (primary buttons).
-- Read-only form fields reuse `g-widget` + `g-text` + `cursor-not-allowed`;
-  editable fields keep `g-block`.
+- Read-only form fields use la surface élevée `g-block` + `g-text` +
+  `cursor-not-allowed` ; les champs éditables portent `.nord-input`
+  (surface `g-widget` définie par la CSS, focus cyan).
 - **Nested surfaces use their own token.** `g-widget` is the card surface;
   never reuse it as the background of an element *inside* a card (that made
   `<code>`/`<pre>` invisible). Code surfaces use `g-code` plus a
   `1px solid var(--g-border)` outline; code text is `g-hi` (`g-text` falls
   under 4.5:1 on `g-code`). `html/pages/contrast_test.go`
   (`TestCodeSurfaceDistinctFromWidget`) guards against the regression.
+  Le code inline porte un liseré discret `color-mix(var(--g-border), 55%)` ;
+  les tableaux markdown utilisent un filet bas `border-bottom` uniquement.
 
 ### Form Errors: htmx Swap vs Native Fallback
 
@@ -1168,4 +1198,71 @@ htmx does **not** swap the target of a `4xx`/`5xx` response. Therefore:
 - Labels are bound to controls (`for="field-<nom>"` / matching `id`), and a
   control carries exactly **one** `class` attribute (append modifiers to
   the class string, never emit a second `Class(...)`).
+- Chaque `InputCustom` (`html/elements/form.go`) ajoute
+  `<p class="field-message" data-field-message-for="field-<nom>"
+  aria-live="polite">` sous le contrôle ; `uiActionsScript` y recopie le
+  message de `#reponse-serveur` quand le champ porte `.field-error`, et
+  l'efface à la première saisie.
+
+### Finitions UI/UX front-only (passe A finalisée)
+
+Périmètre strictement frontend (`html/**`, `web/static/tailwind.css`,
+`tailwind.config.js`) : aucune modification de `main.go`, `internal/**` ni
+`web/*.go`. Les fonctionnalités demandant de nouvelles données/contrats
+backend sont documentées dans le backlog (`docs/plan-nord.md`) et non
+simulées.
+
+- **Navbar** (`html/elements/navbar.go`) : marque « Kally » sans sous-titre,
+  nav `Accueil / Journal / Graphe` avec soulignement actif 2px Frost 1
+  `#88C0D0` (`after:bg-g-cyan`), bascule Soleil/Lune 36×36 (`w-9 h-9`,
+  `surface-elevated` + bordure, `aria-label`), CTA unique « Créer une KB »,
+  conteneur `max-w-6xl`, menu mobile propre sous `md`.
+- **Accueil** : ligne de synthèse mono `tabular-nums` (`kbStatsLine` :
+  `N fiches · N tags · N modulées · N avec T-code`), actions titre =
+  Dossier local (remonté) + `+ Nouvelle KB libre`, bandeau informatif non
+  bloquant si File System Access absent, recherche `flex-1` avec raccourci
+  `/`, bouton d'effacement et compteur `affichées/total`, tri
+  (`sortAttrs`, `sortScript`, `#kb-sort`, `data-sort-column`) sur `Plus
+  récentes / Plus anciennes / Identifiant / Module / Titre`, bascule
+  `Cartes / Tableau` icône+libellé, filtres tags avec compteurs
+  (`tagCounts`), lien `Réinitialiser` dès qu'un filtre **ou une recherche**
+  est actif, état vide dédié.
+- **Cartes KB** (`.kb-card` flex column 100 %, pied `margin-top:auto` +
+  filet) : en-tête `ID · Module` + date `tabular-nums`, titre 2 lignes,
+  extrait 2 lignes, repli italique (`cardTitle`/`cardExcerpt` : 1re ligne
+  des Notes sinon « Sans titre renseigné »), pied tag mono sans pill + 1er
+  T-code en `g-syn-type`, hover bordure Frost + ombre + translation `-1px`.
+- **Tableau** (`kb_table.go`) : colonnes triables, lignes `h-11`, dates à
+  droite `tabular-nums`, hover `surface-elevated`, clic ligne = tiroir,
+  `overflow-x-auto`. Le clone local (`local_kb.go`) reproduit carte, ligne
+  et fiche.
+- **Tiroir / fiche** (`kb_detail.go`, `kb_panel.go`, `kb_drawer.go`, `md.go`) :
+  en-tête fixe ID + module + bouton fermer ; actions `Modifier`,
+  `Copier le lien` (`data-copy-link`), `Supprimer` avec **confirmation en
+  ligne** (`.delete-form`, `[data-delete-trigger]`, `.delete-confirm`,
+  `Confirmer` / `Annuler`) — plus aucun `window.confirm`, `onsubmit` ni
+  `hx-confirm`. T-codes `/n` cliquables (`button.tcode-chip[data-tcode]`)
+  copiant `/nCODE` avec retour `Copié` (`g-positive-text`). Sections
+  `Erreur / Symptôme` (`g-negative-text`, trace mono, `Copier` via
+  `[data-copy-pre]`), `Notes & cause racine` / `Résolution` (Chroma Nord,
+  langage `md-code-lang` + `Copier` par bloc → `Copié`), `Fiches liées`
+  (wikilinks sortants + entrants cliquables dans le tiroir), `KB liées`.
+- **Formulaires** (`form_preview.go`, `kb_create.go`) : bascule
+  `Édition / Aperçu` (`data-preview-target="edit|preview"`, `aria-pressed`,
+  panneaux `#form-edit-pane` / `#form-preview-pane`) ; l'aperçu rend le
+  markdown via `POST /kb/local/render` (contrat local existant, aucune
+  écriture) et affiche Erreur en mono. Script `grz-form-preview`.
+- **Scripts globaux** (`layout.go`) : `uiActionsScript` délègue sur
+  `document` copie de code/erreur/T-code/lien, confirmation inline,
+  synchronisation `.field-message` et `window.grzToast(message, kind)` avec
+  région accessible `#grz-toasts` (`toastRegion()`, `role="status"`,
+  `aria-live="polite"`).
+- **Journal & graphe** : journal avec `Nouvelle entrée`, carte
+  `Aujourd'hui` + `<time>` `tabular-nums`, lignes `<time>` + hover ;
+  graphe avec légende visuelle (point KB, tag partagé, lien explicite) et
+  état vide avec CTA.
+- **Backlog B** (hors périmètre front-only, non simulé) : composeur journal
+  enrichi + persistance (heure/type/KB liée), nœuds Tag/T-code + panneau
+  d'inspection + contrôles du graphe, statistiques serveur. Voir
+  `docs/plan-nord.md`.
 

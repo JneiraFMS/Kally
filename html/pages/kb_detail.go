@@ -1,85 +1,156 @@
 package pages
 
 import (
-	kb "grz/internal/domain/kb"
 	"net/url"
 	"strings"
 
 	"grz/internal/application/dto"
+	kb "grz/internal/domain/kb"
 
 	"maragu.dev/gomponents"
 	. "maragu.dev/gomponents/html"
 )
 
 // PageKBDetail affiche une KB comme une note : titre mono, tags en pills
-// sous le titre, références liées et KB liées (tags + liens explicites). La
-// forme suit le contenu réel : une section sans matière (Erreur/Notes/
-// Résolution) ne s'affiche pas, de sorte qu'une KB créée en mode libre garde
-// sa forme d'origine jusqu'à ce qu'elle soit complétée.
+// sous le titre, fiches liées, KB liées (tags + liens explicites). La forme
+// suit le contenu réel : une section sans matière (Erreur/Notes/Résolution)
+// ne s'affiche pas, de sorte qu'une KB créée en mode libre garde sa forme
+// d'origine jusqu'à ce qu'elle soit complétée.
 func PageKBDetail(currentPath string, detail dto.KBDetail) gomponents.Node {
 	k := detail.KB
 
-	var sections []gomponents.Node
-	addSection := func(titre, contenu string, body func(string) gomponents.Node) {
-		if strings.TrimSpace(contenu) != "" {
-			sections = append(sections, noteSection(titre, body(contenu)))
-		}
-	}
-	addSection("Erreur", k.Erreur, monoBody)
-	addSection("Notes", k.Notes, func(texte string) gomponents.Node {
-		return mdBody(texte, detail.KnownIDs)
-	})
-	addSection("Résolution", k.Resolution, func(texte string) gomponents.Node {
-		return mdBody(texte, detail.KnownIDs)
-	})
-	sections = append(sections,
-		backlinksSection(detail.Backlinks),
-		relatedSection(detail.Related, detail.Neighbors),
-	)
-
 	return layout("KB "+k.ID, currentPath, []gomponents.Node{
-		// Barre d'actions discrète (boutons secondaires sans bordure,
-		// suppression en rouge avec confirmation).
-		Div(Class("max-w-5xl mx-auto px-6 pt-5"),
-			Div(Class("max-w-3xl flex justify-end gap-2"),
-				secondaryAction("/kb/edit?id="+k.ID, "Modifier"),
-				secondaryAction("/kb/graph", "Graphe"),
-				secondaryAction("/", "Retour"),
-				deleteButton(k.ID),
+		// Barre d'actions discrète au-dessus de la fiche : Modifier, copie
+		// du lien, navigation graphe/accueil et suppression avec
+		// confirmation en ligne.
+		Div(Class("max-w-6xl mx-auto px-6 pt-5"),
+			Div(Class("max-w-3xl"),
+				kbActions(k,
+					secondaryAction("/kb/graph", "Graphe"),
+					secondaryAction("/", "Retour"),
+				),
 			),
 		),
 
-		Note(k.ID, k.Tags, sections...),
-		codeCopyScriptNode(),
+		Note(k.ID, k.Tags, detailSections(detail)...),
 	})
 }
 
-// deleteButton est le bouton de suppression d'une KB : formulaire natif
-// POST /kb/delete (fonctionne sans JavaScript), confirmation par le
-// dialogue natif du navigateur (onsubmit + confirm) — un seul dialogue,
-// avec comme sans htmx (hx-confirm en doublon en demandait deux quand
-// htmx intercepte le submit). Style danger : texte rouge.
+// detailSections assemble les sections partagées entre la page détail et le
+// fragment du tiroir : Erreur / Symptôme (titre Aurora Red accessible),
+// Notes & cause racine, Résolution, Fiches liées (wikilinks sortants +
+// rétroliens) puis KB liées. Les sections vides ne sont pas rendues.
+func detailSections(detail dto.KBDetail) []gomponents.Node {
+	k := detail.KB
+	sections := make([]gomponents.Node, 0, 5)
+	if strings.TrimSpace(k.Erreur) != "" {
+		sections = append(sections, errorSection(k.Erreur))
+	}
+	if strings.TrimSpace(k.Notes) != "" {
+		sections = append(sections, noteSection("Notes & cause racine", mdBody(k.Notes, detail.KnownIDs)))
+	}
+	if strings.TrimSpace(k.Resolution) != "" {
+		sections = append(sections, noteSection("Résolution", mdBody(k.Resolution, detail.KnownIDs)))
+	}
+	sections = append(sections,
+		linkedSection(detail),
+		relatedSection(detail.Related, detail.Neighbors),
+	)
+	return sections
+}
+
+// errorSection rend la trace brute de l'Erreur / du Symptôme : titre en
+// Aurora Red accessible (g-negative-text), bouton Copier et bloc monospace
+// contrasté sur la surface de code.
+func errorSection(texte string) gomponents.Node {
+	return Div(Class("space-y-1.5"),
+		Div(Class("flex items-center justify-between gap-2"),
+			H2(Class("text-sm font-semibold text-g-negative-text"), gomponents.Text("Erreur / Symptôme")),
+			copyPreButton("Copier le message d'erreur"),
+		),
+		monoBody(texte),
+	)
+}
+
+// copyPreButton : bouton compact de copie d'un bloc <pre> voisin (câblé par
+// le script global uiActionsScript, délégué sur [data-copy-pre]).
+func copyPreButton(ariaLabel string) gomponents.Node {
+	return Button(
+		Type("button"),
+		Class("copy-inline-btn"),
+		Data("copy-pre", "1"),
+		gomponents.Attr("aria-label", ariaLabel),
+		gomponents.Text("Copier"),
+	)
+}
+
+// kbActions : barre d'actions d'une fiche (page détail et tiroir) —
+// Modifier, Copier le lien, actions extra éventuelles (Graphe, Retour) et
+// Supprimer avec confirmation en ligne.
+func kbActions(k kb.KB, extras ...gomponents.Node) gomponents.Node {
+	items := []gomponents.Node{
+		secondaryAction("/kb/edit?id="+k.ID, "Modifier"),
+		copyLinkButton(k.ID),
+	}
+	items = append(items, extras...)
+	items = append(items, deleteButton(k.ID))
+	return Div(Class("flex justify-end items-center gap-2 flex-wrap"),
+		gomponents.Group(items),
+	)
+}
+
+// copyLinkButton : bouton de copie du lien permanent de la fiche (câblé
+// par uiActionsScript sur [data-copy-link]).
+func copyLinkButton(id string) gomponents.Node {
+	return Button(
+		Type("button"),
+		Class("nord-btn-secondary"),
+		Data("copy-link", id),
+		gomponents.Attr("aria-label", "Copier le lien de la KB"),
+		gomponents.Text("Copier le lien"),
+	)
+}
+
+// deleteButton est le formulaire de suppression d'une KB : natif POST
+// /kb/delete (fonctionne sans JavaScript) et htmx, avec confirmation en
+// ligne — le premier clic sur Supprimer révèle le bloc de confirmation
+// (Confirmer / Annuler) sans dialogue navigateur.
 func deleteButton(id string) gomponents.Node {
 	return Form(
 		Action("/kb/delete"),
 		Method("post"),
+		Class("delete-form"),
 		gomponents.Attr("hx-post", "/kb/delete"),
 		gomponents.Attr("hx-disabled-elt", "find button"),
 		// La valeur est échappée par gomponents (attribut sûr).
-		gomponents.Attr("onsubmit", "return window.confirm('Supprimer définitivement "+id+" ?')"),
-		Class("mx-2 mb-1"),
 		Input(Type("hidden"), Name("id"), Value(id)),
 		Button(Type("submit"),
-			Class("px-3.5 py-1.5 rounded-lg bg-g-block text-g-negative-text hover:bg-g-hover hover:brightness-125 text-xs transition-colors"),
+			Class("nord-btn-danger delete-trigger"),
+			Data("delete-trigger", "1"),
 			gomponents.Text("Supprimer"),
+		),
+		Span(Class("delete-confirm hidden"),
+			Data("delete-confirm", "1"),
+			Span(Class("text-xs text-g-text"),
+				gomponents.Text("Supprimer définitivement "+id+" ?")),
+			Button(Type("submit"),
+				Class("nord-btn-danger"),
+				gomponents.Text("Confirmer"),
+			),
+			Button(Type("button"),
+				Class("nord-btn-secondary"),
+				Data("delete-cancel", "1"),
+				gomponents.Text("Annuler"),
+			),
 		),
 	)
 }
 
-// secondaryAction est un bouton d'action discret (bloc sans bordure).
+// secondaryAction est un bouton d'action secondaire Nord (surface g-block
+// bordée).
 func secondaryAction(href, label string) gomponents.Node {
 	return A(Href(href),
-		Class("mx-2 mb-1 px-3.5 py-1.5 rounded-lg bg-g-block text-g-text hover:text-g-hi hover:bg-g-hover text-xs transition-colors"),
+		Class("nord-btn-secondary"),
 		gomponents.Text(label),
 	)
 }
@@ -119,8 +190,8 @@ func Note(titre string, tags []string, sections ...gomponents.Node) gomponents.N
 		sousTitre = append(sousTitre, tagBadges(tags))
 	}
 
-	return Div(Class("max-w-5xl mx-auto px-6 pb-10"),
-		Div(Class("max-w-3xl bg-g-widget rounded-xl px-8 py-8 space-y-6"),
+	return Div(Class("max-w-6xl mx-auto px-6 pb-10"),
+		Div(Class("max-w-3xl bg-g-widget rounded-xl border border-g-border px-8 py-8 space-y-6"),
 			Div(Class("space-y-2"),
 				noteTitle(titre),
 				gomponents.Group(sousTitre),
@@ -137,7 +208,7 @@ func monoBody(texte string) gomponents.Node {
 	if strings.TrimSpace(texte) == "" {
 		return I(Class("text-g-text"), gomponents.Text("— vide —"))
 	}
-	return Pre(Class("font-mono text-xs leading-relaxed whitespace-pre-wrap break-words text-g-hi bg-g-code border border-g-border rounded-lg p-3"),
+	return Pre(Class("font-mono text-xs leading-relaxed whitespace-pre-wrap break-words text-g-hi bg-g-code border border-g-border rounded-md p-3"),
 		gomponents.Text(texte))
 }
 
@@ -161,22 +232,64 @@ func noteSection(titre string, body gomponents.Node) gomponents.Node {
 	)
 }
 
-// backlinksSection liste les KB qui citent celle-ci avec [[...]] (relation
-// orientée : la source n'a pas besoin de citer en retour).
-func backlinksSection(backlinks []kb.KB) gomponents.Node {
-	if len(backlinks) == 0 {
-		return noteSection("Références liées",
-			I(Class("text-g-text"), gomponents.Text("Aucune référence liée")),
-		)
+// linkedSection rend la section « Fiches liées » : wikilinks sortants
+// ([[...]]) puis références entrantes (rétroliens orientés). Toutes les
+// entrées sont cliquables (le tiroir recharge le fragment sur place).
+// Le libellé « Références liées » est conservé pour les rétroliens.
+func linkedSection(detail dto.KBDetail) gomponents.Node {
+	k := detail.KB
+	known := make(map[string]struct{}, len(detail.KnownIDs))
+	for _, id := range detail.KnownIDs {
+		known[id] = struct{}{}
 	}
 
-	var choices []gomponents.Node
-	for _, k := range backlinks {
-		choices = append(choices, kbEntry(k))
+	var blocks []gomponents.Node
+	outgoing := kb.LinkTargets(k)
+	if len(outgoing) > 0 {
+		seen := make(map[string]bool, len(outgoing))
+		var rows []gomponents.Node
+		for _, target := range outgoing {
+			if seen[target] {
+				continue
+			}
+			seen[target] = true
+			cls := "font-mono text-sm font-semibold text-g-accent-text hover:underline"
+			if len(detail.KnownIDs) > 0 {
+				if _, ok := known[target]; !ok {
+					cls = "font-mono text-sm font-semibold text-g-negative-text hover:underline"
+				}
+			}
+			rows = append(rows, Div(Class("py-1.5"),
+				A(Href("/kb/detail?id="+url.QueryEscape(target)),
+					Class(cls),
+					gomponents.Text(target),
+				),
+			))
+		}
+		blocks = append(blocks, Div(Class("space-y-1"),
+			P(Class("text-xs text-g-text"), gomponents.Text("Wikilinks sortants")),
+			Div(Class("divide-y divide-g-sep"), gomponents.Group(rows)),
+		))
 	}
 
-	return noteSection("Références liées",
-		Div(Class("divide-y divide-g-sep"), gomponents.Group(choices)),
+	if len(detail.Backlinks) > 0 {
+		var rows []gomponents.Node
+		for _, b := range detail.Backlinks {
+			rows = append(rows, kbEntry(b))
+		}
+		blocks = append(blocks, Div(Class("space-y-1"),
+			P(Class("text-xs text-g-text"), gomponents.Text("Références liées")),
+			Div(Class("divide-y divide-g-sep"), gomponents.Group(rows)),
+		))
+	}
+
+	if len(blocks) == 0 {
+		blocks = append(blocks, I(Class("text-g-text"), gomponents.Text("Aucune fiche liée")))
+	}
+
+	return Div(Class("space-y-1.5"),
+		H2(Class("text-sm font-semibold text-g-hi"), gomponents.Text("Fiches liées")),
+		gomponents.Group(blocks),
 	)
 }
 
@@ -192,13 +305,13 @@ func kbEntryWithBadge(k kb.KB, linked bool) gomponents.Node {
 	var badges []gomponents.Node
 	if linked {
 		badges = append(badges, Span(
-			Class("inline-block px-2 py-0.5 rounded-full bg-g-block text-g-text text-xs"),
+			Class("inline-block px-2 py-0.5 rounded-md border border-g-border bg-g-block text-g-text text-xs"),
 			gomponents.Attr("title", "Lien explicite [[…]]"),
 			gomponents.Text("lien"),
 		))
 	}
 	return Div(Class("py-1.5"),
-		Div(Class("flex items-baseline gap-2"),
+		Div(Class("flex items-baseline gap-2 flex-wrap"),
 			// Navigation interne bidirectionnelle, conservée.
 			A(Href("/kb/detail?id="+k.ID),
 				Class("font-mono text-g-accent-text font-semibold hover:underline"),
@@ -215,7 +328,8 @@ func kbEntryWithBadge(k kb.KB, linked bool) gomponents.Node {
 
 // relatedSection liste les KB liées à la KB principale : celles qui partagent
 // un tag et celles qu'elle cite explicitement avec [[...]] (badge « lien »).
-// Les liens entrants vivent dans « Références liées », jamais dupliqués ici.
+// Les liens entrants vivent dans « Fiches liées » (Références liées), jamais
+// dupliqués ici.
 func relatedSection(related, neighbors []kb.KB) gomponents.Node {
 	if len(neighbors) == 0 {
 		return noteSection("KB liées",

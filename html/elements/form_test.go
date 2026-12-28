@@ -175,18 +175,40 @@ func TestInputCustomReadOnlySingleClass(t *testing.T) {
 			if got := strings.Count(tag, "class=\""); got != 1 {
 				t.Errorf("attribut class émis %d fois sur le contrôle, want 1:\n%s", got, tag)
 			}
-			if strings.Contains(tag, "bg-g-block") {
-				t.Errorf("champ lecture seule avec le fond des champs éditables:\n%s", tag)
+			if strings.Contains(tag, "bg-g-widget") {
+				t.Errorf("champ lecture seule avec la surface des champs éditables:\n%s", tag)
 			}
 			if !strings.Contains(tag, "cursor-not-allowed") {
 				t.Errorf("champ lecture seule sans curseur dédié:\n%s", tag)
 			}
-			if !strings.Contains(tag, "bg-g-widget") {
-				t.Errorf("champ lecture seule sans fond distinct:\n%s", tag)
+			if !strings.Contains(tag, "bg-g-block") {
+				t.Errorf("champ lecture seule sans fond distinct (surface élevée g-block):\n%s", tag)
 			}
 			if !strings.Contains(tag, `readonly`) {
 				t.Errorf("champ lecture seule sans attribut readonly:\n%s", tag)
 			}
 		})
+	}
+}
+
+// TestInputCustomHasFieldMessageSlot : chaque champ porte son emplacement de
+// message de validation (data-field-message-for="field-<nom>", aria-live),
+// rempli par uiActionsScript quand le champ reçoit .field-error.
+func TestInputCustomHasFieldMessageSlot(t *testing.T) {
+	for _, champ := range []ChampFormulaire{
+		{Nom: "id", Type: "text", Label: "ID"},
+		{Nom: "notes", Type: "textarea", Label: "Notes"},
+	} {
+		html := renderHTML(t, InputCustom(champ))
+		want := `data-field-message-for="field-` + champ.Nom + `"`
+		if !strings.Contains(html, want) {
+			t.Errorf("champ %q sans emplacement de message sous le champ:\n%s", champ.Nom, html)
+		}
+		if !strings.Contains(html, `class="field-message"`) {
+			t.Errorf("champ %q sans classe .field-message:\n%s", champ.Nom, html)
+		}
+		if !strings.Contains(html, `aria-live="polite"`) {
+			t.Errorf("champ %q sans aria-live sur le message:\n%s", champ.Nom, html)
+		}
 	}
 }

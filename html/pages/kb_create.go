@@ -99,17 +99,28 @@ func formPage(currentPath, titre, action string, champs []elements.ChampFormulai
 	}
 
 	return layout(titre, currentPath, []gomponents.Node{
-		Div(Class("max-w-5xl mx-auto px-6 py-6"),
+		Div(Class("max-w-6xl mx-auto px-6 py-8"),
 			Div(Class("max-w-2xl space-y-5"),
-				H1(Class("text-lg font-semibold text-g-hi"), gomponents.Text(titre)),
+				H1(Class("text-2xl font-semibold tracking-tight text-g-hi"), gomponents.Text(titre)),
 
-				elements.FormCustomWithActionExtra(champs, action, "Enregistrer", extra...),
+				// Bascule Édition / Aperçu : le formulaire vit dans le
+				// panneau d'édition, l'aperçu rend le markdown côté serveur.
+				formTabs(),
 
-				// Zone où s'affichera la réponse du serveur (htmx)
-				Div(ID("reponse-serveur"), Class("text-g-text font-semibold"), gomponents.Group(reponse)),
+				Div(ID("form-edit-pane"),
+					Data("preview-pane", "edit"),
+					Class("space-y-5"),
+					elements.FormCustomWithActionExtra(champs, action, "Enregistrer", extra...),
+
+					// Zone où s'affichera la réponse du serveur (htmx)
+					Div(ID("reponse-serveur"), Class("text-g-text font-semibold"), gomponents.Group(reponse)),
+				),
+
+				formPreviewPane(champs),
 
 				// Collage / glisser-déposer d'images sur les textareas markdown.
 				imagePasteScriptNode(),
+				formPreviewScriptNode(),
 			),
 		),
 	})

@@ -229,7 +229,7 @@ func TestMarkdownListsKeepMarkers(t *testing.T) {
 	for _, want := range []string{
 		".md ul { list-style: disc;",
 		".md ol { list-style: decimal;",
-		"padding-left: 1.25rem",
+		"padding-left: 1.35rem",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("feuille inline sans %q (listes markdown sans puces)", want)
@@ -245,8 +245,8 @@ func TestMarkdownHeadingsHierarchy(t *testing.T) {
 
 	for _, want := range []string{
 		".md h1 { font-size: 1.15rem;",
-		".md h2 { font-size: 1.05rem;",
-		".md h3 { font-size: 0.95rem;",
+		".md h2 { font-size: 1.02rem;",
+		".md h3 { font-size: 0.92rem;",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("hiérarchie des titres markdown incomplète : %q manquant", want)
@@ -295,8 +295,8 @@ func TestMarkdownCodeSurface(t *testing.T) {
 	}
 
 	code := cssRuleBody(t, html, ".md code")
-	if strings.Contains(code, "border:") {
-		t.Errorf("le code inline ne doit pas porter de liseré :\n%s", code)
+	if !strings.Contains(code, "border: 1px solid color-mix(in srgb, var(--g-border) 55%, transparent)") {
+		t.Errorf("le code inline sans liseré discret thématisé :\n%s", code)
 	}
 
 	pre := cssRuleBody(t, html, ".md pre")
@@ -316,7 +316,7 @@ func TestMarkdownCodeSurface(t *testing.T) {
 	if strings.Contains(pre, "overflow-x") {
 		t.Errorf(".md pre déclare encore un défilement horizontal :\n%s", pre)
 	}
-	if !strings.Contains(html, ".md { overflow-wrap: anywhere; }") {
+	if !strings.Contains(html, ".md { overflow-wrap: anywhere;") {
 		t.Errorf("conteneur .md sans repli des mots très longs (URL) : barre horizontale possible")
 	}
 	if !strings.Contains(html, ".md pre code { background: none;") {
@@ -338,7 +338,7 @@ func TestMarkdownSyntaxTokens(t *testing.T) {
 		{".chroma-s, .chroma-s1", "var(--g-syn-string)"},
 		{".chroma-c, .chroma-c1", "var(--g-syn-comment)"},
 		{".chroma-err, .chroma-w", "var(--g-syn-error)"},
-		{".chroma-nf, .chroma-fm", "var(--g-hi)"},
+		{".chroma-nf, .chroma-fm", "var(--g-syn-fn)"},
 	}
 	for _, rule := range rules {
 		body := cssRuleBody(t, html, rule.selector)

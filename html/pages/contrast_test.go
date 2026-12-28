@@ -59,12 +59,18 @@ func TestPaletteContrast(t *testing.T) {
 		{"validation sur bloc", "g-positive-text", "g-block"},
 		{"validation sur carte", "g-positive-text", "g-widget"},
 		{"validation sur fond", "g-positive-text", "g-bg"},
+		{"avertissement sur bloc", "g-warning", "g-block"},
+		{"avertissement sur carte", "g-warning", "g-widget"},
+		{"avertissement sur fond", "g-warning", "g-bg"},
 		{"encre sur accent", "g-ink", "g-accent"},
 		{"texte sur code", "g-hi", "g-code"},
 		{"mot-clé sur code", "g-syn-keyword", "g-code"},
 		{"chaîne sur code", "g-syn-string", "g-code"},
 		{"commentaire sur code", "g-syn-comment", "g-code"},
 		{"erreur sur code", "g-syn-error", "g-code"},
+		{"nombre sur code", "g-syn-number", "g-code"},
+		{"fonction sur code", "g-syn-fn", "g-code"},
+		{"type sur code", "g-syn-type", "g-code"},
 	}
 
 	themes := []struct {

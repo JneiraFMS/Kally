@@ -161,8 +161,8 @@ func TestPageKBDetailBacklinksEmpty(t *testing.T) {
 	}
 	html := renderNode(t, PageKBDetail("/kb/detail", dto.KBDetail{KB: k}))
 
-	if !strings.Contains(html, "Aucune référence liée") {
-		t.Errorf("état vide des rétroliens absent:\n%s", html)
+	if !strings.Contains(html, "Aucune fiche liée") {
+		t.Errorf("état vide des fiches liées absent:\n%s", html)
 	}
 }
 

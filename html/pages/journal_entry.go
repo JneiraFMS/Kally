@@ -14,21 +14,21 @@ func PageJournalEntry(currentPath string, page dto.JournalEntryPage) gomponents.
 	date := page.Entry.Date
 
 	content := []gomponents.Node{
-		Div(Class("max-w-5xl mx-auto px-6 pt-5"),
+		Div(Class("max-w-6xl mx-auto px-6 pt-5"),
 			Div(Class("max-w-3xl flex justify-end gap-2"),
 				secondaryAction("/journal/"+date+"/edit", "Modifier"),
 				secondaryAction("/journal", "Retour"),
 				deleteJournalButton(date),
 			),
 		),
-		Div(Class("max-w-5xl mx-auto px-6 pb-6"),
-			Div(Class("max-w-3xl bg-g-widget rounded-xl px-8 py-8 space-y-6"),
-				H1(Class("text-xl font-semibold text-g-hi"), gomponents.Text(formatDateFR(date))),
+		Div(Class("max-w-6xl mx-auto px-6 pb-6"),
+			Div(Class("max-w-3xl bg-g-widget rounded-xl border border-g-border px-8 py-8 space-y-6"),
+				H1(Class("text-2xl font-semibold tracking-tight text-g-hi"),
+					Time(gomponents.Attr("datetime", date), gomponents.Text(formatDateFR(date)))),
 				mdBody(page.Entry.Content, nil),
 			),
 		),
 		journalNav(page),
-		codeCopyScriptNode(),
 	}
 
 	return layout("Journal du "+formatDateFR(date), currentPath, content)
@@ -41,7 +41,7 @@ func journalNav(page dto.JournalEntryPage) gomponents.Node {
 	var prev, next gomponents.Node
 	if page.Prev != "" {
 		prev = A(Href("/journal/"+page.Prev),
-			Class("px-3 py-1.5 rounded-lg bg-g-block text-g-text hover:text-g-hi hover:bg-g-hover text-xs transition-colors"),
+			Class("nord-btn-secondary"),
 			gomponents.Text("‹ Jour précédent"),
 		)
 	} else {
@@ -49,33 +49,47 @@ func journalNav(page dto.JournalEntryPage) gomponents.Node {
 	}
 	if page.Next != "" {
 		next = A(Href("/journal/"+page.Next),
-			Class("px-3 py-1.5 rounded-lg bg-g-block text-g-text hover:text-g-hi hover:bg-g-hover text-xs transition-colors"),
+			Class("nord-btn-secondary"),
 			gomponents.Text("Jour suivant ›"),
 		)
 	} else {
 		next = Span(Class("px-3 py-1.5 text-xs opacity-0 select-none"), gomponents.Text("Jour suivant ›"))
 	}
-	return Div(Class("max-w-5xl mx-auto px-6 pb-12"),
+	return Div(Class("max-w-6xl mx-auto px-6 pb-12"),
 		Div(Class("max-w-3xl flex justify-between"), prev, next),
 	)
 }
 
 // deleteJournalButton est le bouton de suppression d'une entrée journal :
-// formulaire natif POST /journal/delete (fonctionne sans JavaScript),
-// confirmation par le dialogue natif du navigateur (onsubmit + confirm) —
-// un seul dialogue, avec comme sans htmx.
+// formulaire natif POST /journal/delete (fonctionne sans JavaScript) et
+// htmx, avec confirmation en ligne (data-delete-trigger / confirm / cancel)
+// — aucun dialogue navigateur.
 func deleteJournalButton(date string) gomponents.Node {
 	return Form(
 		Action("/journal/delete"),
 		Method("post"),
+		Class("delete-form"),
 		gomponents.Attr("hx-post", "/journal/delete"),
 		gomponents.Attr("hx-disabled-elt", "find button"),
-		gomponents.Attr("onsubmit", "return window.confirm('Supprimer la note du "+formatDateFR(date)+" ?')"),
-		Class("mx-2 mb-1"),
 		Input(Type("hidden"), Name("date"), Value(date)),
 		Button(Type("submit"),
-			Class("px-3.5 py-1.5 rounded-lg bg-g-block text-g-negative-text hover:bg-g-hover hover:brightness-125 text-xs transition-colors"),
+			Class("nord-btn-danger delete-trigger"),
+			Data("delete-trigger", "1"),
 			gomponents.Text("Supprimer"),
+		),
+		Span(Class("delete-confirm hidden"),
+			Data("delete-confirm", "1"),
+			Span(Class("text-xs text-g-text"),
+				gomponents.Text("Supprimer la note du "+formatDateFR(date)+" ?")),
+			Button(Type("submit"),
+				Class("nord-btn-danger"),
+				gomponents.Text("Confirmer"),
+			),
+			Button(Type("button"),
+				Class("nord-btn-secondary"),
+				Data("delete-cancel", "1"),
+				gomponents.Text("Annuler"),
+			),
 		),
 	)
 }

@@ -17,7 +17,7 @@ func TestPageAccueilContainsLocalBar(t *testing.T) {
 	if !strings.Contains(page, `id="local-kb-bar"`) {
 		t.Errorf("barre des articles locaux absente de l'accueil :\n%s", page)
 	}
-	if !strings.Contains(page, "hidden max-w-5xl mx-auto px-6 pb-2") {
+	if !strings.Contains(page, `id="local-kb-bar" data-local-block class="local-bar hidden"`) {
 		t.Errorf("barre révélée par défaut (attendu : hidden) :\n%s", page)
 	}
 	if !strings.Contains(page, `id="kb-cards"`) {

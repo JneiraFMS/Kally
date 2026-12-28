@@ -1,5 +1,5 @@
 /**
- * Palette Kally (obsidienne/indigo) de GRZ — source de vérité :
+ * Palette Kally « Nord » (Nord Dark / Nord Light) — source de vérité :
  * html/pages/palette.go (tests : TestTailwindConfigMatchesPalette
  * interdisent la dérive).
  *
@@ -46,6 +46,7 @@ module.exports = {
 				'g-subdue': 'var(--g-subdue)',
 				'g-negative': 'var(--g-negative)',
 				'g-negative-text': 'var(--g-negative-text)',
+				'g-warning': 'var(--g-warning)',
 				'g-positive': 'var(--g-positive)',
 				'g-positive-text': 'var(--g-positive-text)',
 				'g-ink': 'var(--g-ink)',
@@ -53,6 +54,9 @@ module.exports = {
 				'g-syn-string': 'var(--g-syn-string)',
 				'g-syn-comment': 'var(--g-syn-comment)',
 				'g-syn-error': 'var(--g-syn-error)',
+				'g-syn-number': 'var(--g-syn-number)',
+				'g-syn-fn': 'var(--g-syn-fn)',
+				'g-syn-type': 'var(--g-syn-type)',
 			},
 		},
 	},

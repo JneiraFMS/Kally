@@ -36,20 +36,15 @@ func TestNavbarCustomThreeZones(t *testing.T) {
 }
 
 // TestNavbarCustomBrand : zone marque = logo constellation + wordmark
-// « Kally » + sous-titre monospace miniature « KNOWLEDGE BASE ».
+// « Kally » seul (canon Nord : pas de sous-titre).
 func TestNavbarCustomBrand(t *testing.T) {
 	html := navbarHTML(t)
 
 	if !strings.Contains(html, ">Kally</") {
 		t.Errorf("wordmark « Kally » absent dans la zone marque:\n%s", html)
 	}
-	if !strings.Contains(html, "KNOWLEDGE BASE") {
-		t.Errorf("sous-titre « KNOWLEDGE BASE » absent")
-	}
-	for _, want := range []string{"uppercase", "tracking-[0.2em]", "font-mono"} {
-		if !strings.Contains(html, want) {
-			t.Errorf("sous-titre de marque sans classe %q", want)
-		}
+	if strings.Contains(html, "KNOWLEDGE BASE") {
+		t.Errorf("sous-titre « KNOWLEDGE BASE » toujours présent (retiré par Nord)")
 	}
 }
 
@@ -77,8 +72,11 @@ func TestNavbarCustomLogoLink(t *testing.T) {
 	if !strings.Contains(html, `aria-hidden="true"`) {
 		t.Errorf("logo SVG sans aria-hidden")
 	}
-	if !strings.Contains(html, `w-10 shrink-0`) {
-		t.Errorf("logo sans conteneur de largeur fixe (w-10 shrink-0)")
+	if strings.Contains(html, `w-10`) {
+		t.Errorf("logo avec largeur fixe w-10 (pictogramme et wordmark doivent être serrés en gap-2.5)")
+	}
+	if !strings.Contains(html, "gap-2.5") {
+		t.Errorf("marque sans espacement serré gap-2.5 entre pictogramme et wordmark")
 	}
 }
 
@@ -90,9 +88,9 @@ func TestNavbarCustomNavLinks(t *testing.T) {
 	if !strings.Contains(html, "Accueil") || !strings.Contains(html, "Journal") {
 		t.Errorf("liens de navigation absents:\n%s", html)
 	}
-	// Lien actif (Accueil sur "/") : filet fin soulignant
-	if !strings.Contains(html, "after:bg-g-accent") {
-		t.Errorf("item actif sans soulignement fin (after:bg-g-accent)")
+	// Lien actif (Accueil sur "/") : filet fin soulignant (g-cyan Nord)
+	if !strings.Contains(html, "after:bg-g-cyan") {
+		t.Errorf("item actif sans soulignement fin (after:bg-g-cyan)")
 	}
 	if !strings.Contains(html, `href="/journal"`) {
 		t.Errorf("lien Journal sans href")

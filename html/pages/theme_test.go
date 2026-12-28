@@ -10,8 +10,9 @@ import (
 const themeInitScriptMarker = "grz-theme-init"
 
 // TestLayoutThemeVarRules : le head porte `:root` (dark, par défaut) et
-// `[data-theme="light"]` (mode clair) avec toutes les valeurs hex des deux
-// palettes ; les styles du body utilisent les var(--g-*).
+// `[data-theme="light"]` (mode clair) avec les 12 variables sémantiques
+// `--color-*`, les alias `--g-*` des tokens et toutes les valeurs hex des
+// deux palettes ; les styles du body utilisent les var(--g-*).
 func TestLayoutThemeVarRules(t *testing.T) {
 	html := renderedPage(t, layout("T", "/", nil))
 
@@ -21,18 +22,47 @@ func TestLayoutThemeVarRules(t *testing.T) {
 		t.Fatalf("règles de thème manquantes (root=%d light=%d)", rootStart, lightStart)
 	}
 	rootCSS := html[rootStart : strings.Index(html[lightStart:], "}")+lightStart]
+	lightCSS := html[lightStart : strings.Index(html[lightStart:], "}")+lightStart]
 
+	// Les 12 variables sémantiques sont déclarées dans les deux thèmes,
+	// avec la valeur hex du token source.
+	if len(semanticColorVars) != 12 {
+		t.Fatalf("attendu 12 variables --color-*, got %d", len(semanticColorVars))
+	}
+	for _, th := range []struct {
+		name string
+		vars ThemeVars
+		css  string
+	}{
+		{"dark", paletteDark, rootCSS},
+		{"light", paletteLight, lightCSS},
+	} {
+		for _, m := range semanticColorVars {
+			decl := m.Name + ":" + th.vars[m.Token]
+			if !strings.Contains(th.css, decl) {
+				t.Errorf("%s : %s absent (%s)", th.name, decl, m.Token)
+			}
+		}
+	}
+
+	// Chaque token g-* reste exposé (alias var(--color-*) ou hex direct) ;
+	// les tokens sans mapping sémantique portent leur valeur exacte.
 	for name, hex := range paletteDark {
-		decl := "--" + name + ":" + hex
+		decl := "--" + name + ":"
 		if !strings.Contains(rootCSS, decl) {
 			t.Errorf(":root sans %s", decl)
 		}
+		if semanticAliasFor(name) == "" && !strings.Contains(rootCSS, decl+hex) {
+			t.Errorf(":root sans %s%s", decl, hex)
+		}
 	}
-	lightCSS := html[lightStart : strings.Index(html[lightStart:], "}")+lightStart]
 	for name, hex := range paletteLight {
-		decl := "--" + name + ":" + hex
+		decl := "--" + name + ":"
 		if !strings.Contains(lightCSS, decl) {
 			t.Errorf("[data-theme=light] sans %s", decl)
+		}
+		if semanticAliasFor(name) == "" && !strings.Contains(lightCSS, decl+hex) {
+			t.Errorf("[data-theme=light] sans %s%s", decl, hex)
 		}
 	}
 
@@ -114,7 +144,7 @@ func TestThemeToggleHitArea(t *testing.T) {
 	if strings.Contains(rule, "padding: 0") {
 		t.Errorf("#theme-toggle remet le padding à zéro (zone cliquable écrasée):\n%s", rule)
 	}
-	if !strings.Contains(html, `class="px-2 py-3"`) {
-		t.Errorf("bouton de thème sans padding utilitaire (cible de clic trop petite)")
+	if !strings.Contains(html, `w-9 h-9`) {
+		t.Errorf("bouton de thème sans cible carrée 36×36 (w-9 h-9)")
 	}
 }

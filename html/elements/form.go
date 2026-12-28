@@ -19,26 +19,27 @@ type ChampFormulaire struct {
 	Images       bool   // Textarea acceptant le collage / dépôt d'images
 }
 
-// inputBaseClass : sans bordure (l'élévation vient du fond), coins arrondis,
-// focus discret, placeholder assez contrasté (g-text, jamais g-muted).
-const inputBaseClass = "mt-1 block w-full px-3.5 py-2.5 rounded-lg text-g-hi text-sm placeholder-g-text focus:outline-none focus:ring-2 focus:ring-g-sep"
+// inputBaseClass : composant Nord `.nord-input` (surface carte, bordure,
+// focus cyan), placeholder assez contrasté (g-text, jamais g-muted).
+const inputBaseClass = "nord-input mt-1 block w-full text-sm placeholder-g-text"
 
-// inputEditableClass : fond des champs modifiables.
-const inputEditableClass = "bg-g-block"
+// inputEditableClass : fond des champs modifiables (porté par `.nord-input`).
+const inputEditableClass = ""
 
-// inputReadOnlyClass : un champ verrouillé reste reconnaissable (fond widget,
-// texte courant, curseur interdit) sans désactiver la sélection du texte.
-const inputReadOnlyClass = "bg-g-widget text-g-text cursor-not-allowed"
+// inputReadOnlyClass : un champ verrouillé reste reconnaissable (surface
+// élevée g-block, texte courant, curseur interdit) sans désactiver la
+// sélection du texte.
+const inputReadOnlyClass = "bg-g-block text-g-text cursor-not-allowed"
 
 // inputClass retourne la classe du champ : elle est concaténée en UNE seule
 // valeur car deux attributs class sur la même balise sont ignorés par le
 // parseur HTML (le style lecture seule disparaîtrait).
 func inputClass(champ ChampFormulaire) string {
-	cls := inputBaseClass + " "
+	cls := inputBaseClass
 	if champ.LectureSeule {
-		cls += inputReadOnlyClass
-	} else {
-		cls += inputEditableClass
+		cls += " " + inputReadOnlyClass
+	} else if inputEditableClass != "" {
+		cls += " " + inputEditableClass
 	}
 	if champ.Mono {
 		cls += " font-mono"
@@ -49,6 +50,18 @@ func inputClass(champ ChampFormulaire) string {
 // readOnlyAttr n'émet `readonly` que pour un champ verrouillé.
 func readOnlyAttr(champ ChampFormulaire) gomponents.Node {
 	return gomponents.If(champ.LectureSeule, gomponents.Attr("readonly"))
+}
+
+// fieldMessage : emplacement du message de validation sous le champ
+// (rempli par uiActionsScript depuis #reponse-serveur quand le champ porte
+// .field-error, effacé dès la première saisie). Vide par défaut : la règle
+// .field-message:empty le masque.
+func fieldMessage(nom string) gomponents.Node {
+	return P(
+		Class("field-message"),
+		gomponents.Attr("data-field-message-for", "field-"+nom),
+		gomponents.Attr("aria-live", "polite"),
+	)
 }
 
 func InputCustom(champ ChampFormulaire) gomponents.Node {
@@ -76,6 +89,7 @@ func InputCustom(champ ChampFormulaire) gomponents.Node {
 				gomponents.If(champ.Images, gomponents.Attr("data-image-paste")),
 				gomponents.Text(champ.Valeur),
 			),
+			fieldMessage(champ.Nom),
 		)
 	}
 
@@ -90,6 +104,7 @@ func InputCustom(champ ChampFormulaire) gomponents.Node {
 			Class(inputClass(champ)),
 			readOnlyAttr(champ),
 		),
+		fieldMessage(champ.Nom),
 	)
 }
 

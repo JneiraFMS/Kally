@@ -264,7 +264,7 @@ async function loadEntry(id, handle) {
 }
 
 function tagChip(tag) {
-	return el("span", "px-2 py-0.5 rounded bg-g-block font-mono text-[11px] text-g-text", tag);
+	return el("span", "font-mono text-[11px] text-g-text", tag);
 }
 
 // renderLocal injecte les articles locaux DANS la grille partagée
@@ -287,7 +287,23 @@ function renderLocal() {
 		gridEl.appendChild(cardNode(entries[i]));
 		if (tableRowsEl) tableRowsEl.appendChild(rowNode(entries[i]));
 	}
+	if (window.grzApplySort) window.grzApplySort();
 	if (window.grzFuzzyRefresh) window.grzFuzzyRefresh();
+}
+
+// setSortAttrs : clés de tri alignées sur sortAttrs (home.go) — ID,
+// module, titre (repli notes/inconnu), tag, T-codes, date en secondes.
+function setSortAttrs(node, e) {
+	var tags = e.parsed.tags || [];
+	var codes = e.parsed.tcodes || [];
+	var modified = e.modified ? Math.floor(new Date(e.modified).getTime() / 1000) : 0;
+	var title = (firstLine(e.parsed.erreur) || firstLine(e.parsed.notes) || "Sans titre renseigné").toLowerCase();
+	node.setAttribute("data-sort-id", e.id.toLowerCase());
+	node.setAttribute("data-sort-module", (e.parsed.module || "").toLowerCase());
+	node.setAttribute("data-sort-title", title);
+	node.setAttribute("data-sort-tag", (tags[0] || "—").toLowerCase());
+	node.setAttribute("data-sort-tcodes", codes.join(" ").toLowerCase());
+	node.setAttribute("data-sort-modified", String(modified));
 }
 
 // Carte locale : clone exact de kbCard (canon console) — heading
@@ -299,9 +315,10 @@ function renderLocal() {
 // serveur ouvre la sienne. Modifier/Supprimer vivent dans la fiche (comme
 // côté serveur), pas sur la carte.
 function cardNode(e) {
-	var card = el("div", "relative bg-g-widget rounded-xl p-5 border border-g-border hover:border-g-cyan transition-colors");
+	var card = el("div", "kb-card");
 	card.setAttribute("data-local-entry", "1");
 	card.setAttribute("data-search", searchKey(e));
+	setSortAttrs(card, e);
 
 	var overlay = el("a", "absolute inset-0 rounded-xl");
 	overlay.href = "#" + encodeURIComponent(e.id);
@@ -312,30 +329,38 @@ function cardNode(e) {
 	});
 	card.appendChild(overlay);
 
-	var header = el("div", "relative z-10 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 justify-between");
-	var meta = el("div", "relative z-10 flex flex-wrap items-baseline gap-x-2 gap-y-0.5");
-	meta.appendChild(el("span", "font-mono text-xs font-semibold text-g-accent-text", e.id));
+	var header = el("div", "flex items-baseline justify-between gap-2");
+	var meta = el("div", "relative z-10 flex items-baseline gap-2 min-w-0 flex-wrap");
+	meta.appendChild(el("span", "font-mono text-xs font-semibold text-g-accent-text truncate", e.id));
 	if (e.parsed.module) {
-		meta.appendChild(el("span", "text-g-subdue", "·"));
+		meta.appendChild(el("span", "text-g-text", "·"));
 		meta.appendChild(el("span", "text-xs text-g-text", e.parsed.module));
 	}
 	header.appendChild(meta);
 	var dateLabel = dateOf(e);
-	if (dateLabel) header.appendChild(el("span", "tabular-nums font-mono text-[11px] text-g-text", dateLabel));
+	if (dateLabel) header.appendChild(el("span", "relative z-10 ml-auto shrink-0 tabular-nums font-mono text-[11px] text-g-text", dateLabel));
 	card.appendChild(header);
 
-	// Titre/extrait : même règle que cardTitleAndExcerpt (1re ligne de
-	// l'Erreur, extrait = lignes suivantes bornées à 140).
+	// Titre/extrait : même règle que cardTitleAndExcerpt — 1re ligne de
+	// l'Erreur, repli italique sur la 1re ligne des notes ou « Sans titre
+	// renseigné », extrait = lignes suivantes bornées à 140.
 	var titre = firstLine(e.parsed.erreur);
-	if (titre) card.appendChild(el("p", "relative z-0 text-sm font-semibold text-g-hi line-clamp-2 mt-2", titre));
-	var rest = afterFirstLine(e.parsed.erreur);
-	if (rest) card.appendChild(el("p", "relative z-0 text-xs text-g-text line-clamp-2 mt-1", truncateTo(firstLine(rest), 140)));
+	if (!titre) {
+		titre = firstLine(e.parsed.notes) || "Sans titre renseigné";
+		card.appendChild(el("p", "relative z-0 text-sm italic font-medium text-g-text line-clamp-2 mt-2", titre));
+		var notesRest = afterFirstLine(e.parsed.notes);
+		if (notesRest) card.appendChild(el("p", "relative z-0 text-xs text-g-text line-clamp-2 mt-1", truncateTo(firstLine(notesRest), 140)));
+	} else {
+		card.appendChild(el("p", "relative z-0 text-sm font-semibold text-g-hi line-clamp-2 mt-2", titre));
+		var rest = afterFirstLine(e.parsed.erreur);
+		if (rest) card.appendChild(el("p", "relative z-0 text-xs text-g-text line-clamp-2 mt-1", truncateTo(firstLine(rest), 140)));
+	}
 
-	var footer = el("div", "relative z-10 flex flex-wrap items-center gap-2 mt-3");
+	var footer = el("div", "kb-card-footer relative z-10 flex flex-wrap items-center justify-between gap-2");
 	var tags = e.parsed.tags || [];
 	if (tags.length) footer.appendChild(tagChip(tags[0]));
 	var codes = e.parsed.tcodes || [];
-	if (codes.length) footer.appendChild(el("span", "font-mono text-[11px] text-g-text", codes[0]));
+	if (codes.length) footer.appendChild(el("span", "ml-auto font-mono text-[11px] text-g-syn-type", codes[0]));
 	card.appendChild(footer);
 	return card;
 }
@@ -345,24 +370,21 @@ function cardNode(e) {
 // tag principal, premier T-code, date. Les dérivations viennent du parse
 // endpoint, comme pour les cartes.
 function rowNode(e) {
-	var tr = el("tr", "h-9 hover:bg-g-hover transition-colors border-b border-g-border");
+	var tr = el("tr", "h-11 hover:bg-g-block transition-colors border-b border-g-border cursor-pointer");
 	tr.setAttribute("data-local-entry", "1");
 	tr.setAttribute("data-search", searchKey(e));
+	setSortAttrs(tr, e);
 
 	var idCell = el("td", "px-4 font-mono text-xs");
 	var idLink = el("a", "text-g-accent-text hover:underline", e.id);
 	idLink.href = "#" + encodeURIComponent(e.id);
-	idLink.addEventListener("click", function (event) {
-		event.preventDefault();
-		openDetail(e);
-	});
 	idCell.appendChild(idLink);
 	tr.appendChild(idCell);
 
 	tr.appendChild(el("td", "px-4 text-xs text-g-text", e.parsed.module || "—"));
 
 	var titleCell = el("td", "px-4 text-g-text");
-	titleCell.appendChild(el("div", "max-w-2xl truncate", truncateTo(firstLine(e.parsed.erreur), 90)));
+	titleCell.appendChild(el("div", "max-w-2xl truncate", truncateTo(firstLine(e.parsed.erreur) || firstLine(e.parsed.notes) || "Sans titre renseigné", 90)));
 	tr.appendChild(titleCell);
 
 	var tags = e.parsed.tags || [];
@@ -370,10 +392,16 @@ function rowNode(e) {
 	var codes = e.parsed.tcodes || [];
 	tr.appendChild(el("td", "px-4 font-mono text-[11px] text-g-text", codes.length ? codes[0] : "—"));
 
-	var dateCell = el("td", "px-4 text-xs text-g-text");
+	var dateCell = el("td", "px-4 text-xs text-g-text text-right");
 	var dateLabel = dateOf(e);
 	if (dateLabel) dateCell.appendChild(el("span", "tabular-nums", dateLabel));
 	tr.appendChild(dateCell);
+
+	// Toute la ligne est cliquable (comme la vue tableau serveur).
+	tr.addEventListener("click", function (event) {
+		event.preventDefault();
+		openDetail(e);
+	});
 	return tr;
 }
 
@@ -398,21 +426,6 @@ function setBusy(form, busy) {
 	for (var i = 0; i < buttons.length; i++) buttons[i].disabled = busy;
 }
 
-// innerHTML n'exécute pas les <script> injectés : les boutons de copie du
-// fragment sont câblés ici (repli simple, sans la bascule d'icône).
-function bindCodeCopy(root) {
-	var buttons = root.querySelectorAll(".md-code-copy");
-	for (var i = 0; i < buttons.length; i++) {
-		(function (button) {
-			button.addEventListener("click", function () {
-				var code = button.parentElement.querySelector("pre > code");
-				if (!code || !navigator.clipboard) return;
-				navigator.clipboard.writeText(code.textContent || "").catch(function () {});
-			});
-		})(buttons[i]);
-	}
-}
-
 function openDrawer() {
 	var roots = drawerRoots();
 	if (!roots.drawer) return;
@@ -431,6 +444,10 @@ function closeDrawer() {
 	roots.drawer.classList.remove("open");
 	document.body.style.overflow = "";
 	roots.body.innerHTML = "";
+	var idEl = document.getElementById("kb-drawer-id");
+	if (idEl) idEl.textContent = "";
+	var moduleEl = document.getElementById("kb-drawer-module");
+	if (moduleEl) moduleEl.textContent = "";
 	if (lastTrigger) lastTrigger.focus();
 }
 
@@ -458,11 +475,100 @@ function addLocalSection(host, titre, contenu, buildBody) {
 	host.appendChild(section);
 }
 
+// addLocalErrorSection : clone de errorSection (serveur) — titre Aurora Red
+// accessible, bouton Copier (câblé par uiActionsScript via data-copy-pre) et
+// trace brute mono. L'Erreur ne passe jamais par le markdown.
+function addLocalErrorSection(host, contenu) {
+	if (!contenu || !contenu.toString().replace(/\s+/g, "").length) return;
+	var section = el("div", "space-y-1.5");
+	var head = el("div", "flex items-center justify-between gap-2");
+	head.appendChild(el("h2", "text-sm font-semibold text-g-negative-text", "Erreur / Symptôme"));
+	var copy = el("button", "copy-inline-btn", "Copier");
+	copy.type = "button";
+	copy.setAttribute("data-copy-pre", "1");
+	copy.setAttribute("aria-label", "Copier le message d'erreur");
+	head.appendChild(copy);
+	section.appendChild(head);
+	section.appendChild(el("pre", "font-mono text-xs leading-relaxed whitespace-pre-wrap break-words text-g-hi bg-g-code border border-g-border rounded-md p-3", contenu));
+	host.appendChild(section);
+}
+
+// localWikilinks extrait les cibles [[ID]] d'un texte local (dédupliquées,
+// ordre d'apparition). Résolution locale si le fichier existe, sinon lien
+// vers la fiche serveur /kb/detail?id=… (monde étanche : simple câblage).
+function localWikilinks(text) {
+	var out = [], seen = {}, re = /\[\[([A-Za-z0-9_-]+)\]\]/g, m;
+	while ((m = re.exec(text || "")) !== null) {
+		if (!seen[m[1]]) { seen[m[1]] = true; out.push(m[1]); }
+	}
+	return out;
+}
+
+function localEntryByID(id) {
+	for (var i = 0; i < entries.length; i++) {
+		if (entries[i].id === id) return entries[i];
+	}
+	return null;
+}
+
+function appendLocalLinkRow(host, target) {
+	var row = el("div", "py-1.5");
+	var link = el("a", "font-mono text-sm font-semibold text-g-accent-text hover:underline", target);
+	var match = localEntryByID(target);
+	if (match) {
+		link.href = "#" + encodeURIComponent(target);
+		link.addEventListener("click", function (event) {
+			event.preventDefault();
+			openDetail(match);
+		});
+	} else {
+		link.href = "/kb/detail?id=" + encodeURIComponent(target);
+	}
+	row.appendChild(link);
+	host.appendChild(row);
+}
+
+// addLocalLinkedSection : clone de linkedSection — fiches liées sortantes
+// ([[...]]) et références entrantes (autres fichiers locaux citant celle-ci).
+function addLocalLinkedSection(host, e) {
+	var outgoing = localWikilinks((e.parsed.notes || "") + "\n" + (e.parsed.resolution || ""));
+	var incoming = [];
+	for (var i = 0; i < entries.length; i++) {
+		var other = entries[i];
+		if (other.id === e.id) continue;
+		var text = (other.parsed.notes || "") + "\n" + (other.parsed.resolution || "");
+		if (text.indexOf("[[" + e.id + "]]") >= 0) incoming.push(other.id);
+	}
+	var section = el("div", "space-y-1.5");
+	section.appendChild(el("h2", "text-sm font-semibold text-g-hi", "Fiches liées"));
+	var blocks = 0;
+	if (outgoing.length) {
+		var outWrap = el("div", "space-y-1");
+		outWrap.appendChild(el("p", "text-xs text-g-text", "Wikilinks sortants"));
+		var outRows = el("div", "divide-y divide-g-sep");
+		for (var o = 0; o < outgoing.length; o++) appendLocalLinkRow(outRows, outgoing[o]);
+		outWrap.appendChild(outRows);
+		section.appendChild(outWrap);
+		blocks++;
+	}
+	if (incoming.length) {
+		var inWrap = el("div", "space-y-1");
+		inWrap.appendChild(el("p", "text-xs text-g-text", "Références liées"));
+		var inRows = el("div", "divide-y divide-g-sep");
+		for (var n = 0; n < incoming.length; n++) appendLocalLinkRow(inRows, incoming[n]);
+		inWrap.appendChild(inRows);
+		section.appendChild(inWrap);
+		blocks++;
+	}
+	if (!blocks) section.appendChild(el("span", "text-g-text italic text-sm", "Aucune fiche liée"));
+	host.appendChild(section);
+}
+
 // openDetail construit la fiche locale comme un clone de
-// PageKBDetailPanel : bandeau ID · module · date, chips T-codes (/n),
-// Erreur en trace brute mono (jamais rendue markdown), Notes/Résolution
-// rendues par la pipeline goldmark du serveur (liens wiki résolus contre
-// les IDs partagés), fiche adaptative, actions Modifier/Supprimer.
+// PageKBDetailPanel : bandeau ID · module · date, actions Modifier / Copier
+// le lien / Supprimer (confirmation en ligne), T-codes cliquables (/n),
+// Erreur / Symptôme en trace brute mono, Notes & cause racine / Résolution
+// rendues par la pipeline goldmark du serveur, Fiches liées.
 async function openDetail(e) {
 	var roots = drawerRoots();
 	if (!roots.drawer) return;
@@ -480,13 +586,21 @@ async function openDetail(e) {
 
 	lastTrigger = document.activeElement;
 	var host = el("div", "px-6 py-5 space-y-5");
+	host.setAttribute("data-kb-id", e.id);
+	host.setAttribute("data-kb-module", e.parsed.module || "");
+
+	// En-tête fixe du tiroir : ID mono + module, comme pour un fragment serveur.
+	var headerID = document.getElementById("kb-drawer-id");
+	if (headerID) headerID.textContent = e.id;
+	var headerModule = document.getElementById("kb-drawer-module");
+	if (headerModule) headerModule.textContent = e.parsed.module || "";
 
 	// Bandeau : identifiant mono + module dérivé + date (canon panelHeader).
 	var headRow = el("div", "flex items-start justify-between gap-3 flex-wrap");
 	var meta = el("div", "flex items-baseline gap-2 flex-wrap");
 	meta.appendChild(el("span", "font-mono text-lg font-semibold text-g-hi", e.id));
 	if (e.parsed.module) {
-		meta.appendChild(el("span", "text-g-subdue", "·"));
+		meta.appendChild(el("span", "text-g-text", "·"));
 		meta.appendChild(el("span", "text-xs text-g-text", e.parsed.module));
 	}
 	headRow.appendChild(meta);
@@ -494,33 +608,67 @@ async function openDetail(e) {
 	if (dateLabel) headRow.appendChild(el("span", "tabular-nums font-mono text-[11px] text-g-text", dateLabel));
 	host.appendChild(headRow);
 
-	// Barre d'actions en tête de fiche, comme la fiche serveur (page
-	// détail / panel) : Modifier + Supprimer visibles sans défiler.
-	var actions = el("div", "flex justify-end gap-2");
-	var edit = el("a", "mx-2 mb-1 px-3.5 py-1.5 rounded-lg bg-g-block text-g-text hover:text-g-hi hover:bg-g-hover text-xs transition-colors", "Modifier");
+	// Barre d'actions en tête de fiche, comme la fiche serveur : Modifier,
+	// Copier le lien et Supprimer avec confirmation en ligne (sans dialogue
+	// navigateur).
+	var actions = el("div", "flex justify-end items-center gap-2 flex-wrap");
+	var edit = el("a", "nord-btn-secondary", "Modifier");
 	edit.href = "/kb/new?local=1&id=" + encodeURIComponent(e.id);
 	actions.appendChild(edit);
-	var del = el("button", "px-3.5 py-1.5 rounded-lg bg-g-block text-g-negative-text hover:bg-g-hover hover:brightness-125 text-xs transition-colors", "Supprimer");
-	del.type = "button";
-	del.addEventListener("click", function () { removeEntry(e.id); });
-	actions.appendChild(del);
+
+	var copyLink = el("button", "nord-btn-secondary", "Copier le lien");
+	copyLink.type = "button";
+	copyLink.setAttribute("data-copy-link", e.id);
+	copyLink.setAttribute("aria-label", "Copier le lien de la fiche");
+	copyLink.setAttribute("data-copy-url", window.location.href.split("#")[0] + "#" + encodeURIComponent(e.id));
+	actions.appendChild(copyLink);
+
+	var deleteWrap = el("div", "delete-form");
+	var delTrigger = el("button", "nord-btn-danger delete-trigger", "Supprimer");
+	delTrigger.type = "button";
+	var confirmBox = el("span", "delete-confirm hidden");
+	confirmBox.appendChild(el("span", "text-xs text-g-text", "Supprimer définitivement " + e.id + ".md ?"));
+	var confirmBtn = el("button", "nord-btn-danger", "Confirmer");
+	confirmBtn.type = "button";
+	var cancelBtn = el("button", "nord-btn-secondary", "Annuler");
+	cancelBtn.type = "button";
+	delTrigger.addEventListener("click", function () {
+		delTrigger.classList.add("hidden");
+		confirmBox.classList.remove("hidden");
+		confirmBtn.focus();
+	});
+	cancelBtn.addEventListener("click", function () {
+		confirmBox.classList.add("hidden");
+		delTrigger.classList.remove("hidden");
+		delTrigger.focus();
+	});
+	confirmBtn.addEventListener("click", function () { removeEntry(e.id); });
+	confirmBox.appendChild(confirmBtn);
+	confirmBox.appendChild(cancelBtn);
+	deleteWrap.appendChild(delTrigger);
+	deleteWrap.appendChild(confirmBox);
+	actions.appendChild(deleteWrap);
 	host.appendChild(actions);
 
-	// Bandeau T-codes : chips mono notation /n, prêts pour la commande SAP.
+	// Bandeau T-codes : boutons mono /n cliquables (uiActionsScript copie
+	// la commande SAP et affiche « Copié »).
 	if (codes.length) {
 		var banner = el("div", "flex flex-wrap items-center gap-1.5");
 		for (var c = 0; c < codes.length; c++) {
-			banner.appendChild(el("span", "px-2 py-0.5 rounded bg-g-code border border-g-border font-mono text-[11px] text-g-accent-text", "/n" + codes[c]));
+			var chip = el("button", "tcode-chip");
+			chip.type = "button";
+			chip.setAttribute("data-tcode", codes[c]);
+			chip.setAttribute("aria-label", "Copier la commande SAP /n" + codes[c]);
+			chip.appendChild(el("span", "tcode-chip-label", "/n" + codes[c]));
+			banner.appendChild(chip);
 		}
 		host.appendChild(banner);
 	}
 
-	// Erreur : trace brute (mono, échappée), jamais du markdown rendu.
-	addLocalSection(host, "Erreur", e.parsed.erreur, function (texte) {
-		return el("pre", "font-mono text-xs leading-relaxed whitespace-pre-wrap break-words text-g-hi bg-g-code border border-g-border rounded-lg p-3", texte);
-	});
-	// Notes / Résolution : markdown sûr rendu par le serveur (.md).
-	addLocalSection(host, "Notes", e.parsed.notes, function () {
+	// Erreur / Symptôme : trace brute (mono, échappée), jamais du markdown.
+	addLocalErrorSection(host, e.parsed.erreur);
+	// Notes & cause racine / Résolution : markdown sûr rendu par le serveur (.md).
+	addLocalSection(host, "Notes & cause racine", e.parsed.notes, function () {
 		var node = el("div", "md");
 		node.innerHTML = rendered.notesHTML || "";
 		return node;
@@ -530,22 +678,23 @@ async function openDetail(e) {
 		node.innerHTML = rendered.resolutionHTML || "";
 		return node;
 	});
+	addLocalLinkedSection(host, e);
 
 	roots.body.innerHTML = "";
 	roots.body.appendChild(host);
-	bindCodeCopy(roots.body);
 	openDrawer();
 }
 
 async function removeEntry(id) {
 	if (!dir) return;
-	if (!window.confirm("Supprimer le fichier local " + id + ".md ?")) return;
 	try {
 		await dir.removeEntry(id + ".md");
 		closeDrawer();
 		refreshIndex();
+		if (window.grzToast) window.grzToast("Fichier local " + id + ".md supprimé", "success");
 	} catch (err) {
 		setMessage("Suppression impossible : " + ((err && err.message) || err));
+		if (window.grzToast) window.grzToast("Suppression impossible", "error");
 	}
 }
 
@@ -684,7 +833,7 @@ func LocalSaveToggle() gomponents.Node {
 		Button(
 			Type("button"),
 			gomponents.Attr("data-local-connect", "1"),
-			Class("px-3 py-1.5 rounded-md border border-g-border bg-g-widget text-g-text hover:text-g-hi hover:border-g-cyan transition-colors text-xs font-mono"),
+			Class("nord-btn-secondary"),
 			gomponents.Text("Connecter mon dossier"),
 		),
 		Span(ID("local-kb-status"), Class("text-g-text text-xs")),
@@ -701,16 +850,13 @@ func PageLocalBar() gomponents.Node {
 	return gomponents.El("div",
 		ID("local-kb-bar"),
 		gomponents.Attr("data-local-block"),
-		Class("hidden max-w-5xl mx-auto px-6 pb-2"),
-		Div(Class("flex flex-wrap items-center gap-x-3 gap-y-1"),
-			Button(
-				Type("button"),
-				gomponents.Attr("data-local-connect", "1"),
-				Class("px-3 py-1.5 rounded-md border border-g-border bg-g-widget text-g-text hover:text-g-hi hover:border-g-cyan transition-colors text-xs font-mono"),
-				gomponents.Text("Connecter mon dossier"),
-			),
-			Span(ID("local-kb-status"), Class("text-g-text text-xs")),
+		Class("local-bar hidden"),
+		Button(
+			Type("button"),
+			gomponents.Attr("data-local-connect", "1"),
+			Class("nord-btn-secondary"),
+			gomponents.Text("Dossier local"),
 		),
-		localKBScriptNode(),
+		Span(ID("local-kb-status"), Class("text-g-text text-xs max-w-xs")),
 	)
 }

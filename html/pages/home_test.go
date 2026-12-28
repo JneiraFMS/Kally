@@ -101,8 +101,11 @@ func TestLayoutBodyStyleSheet(t *testing.T) {
 	css := html[start : start+end]
 	// La feuille inline porte les variables de thème (:root dark =
 	// valeur de référence, source palette.go) et le body les consomme.
-	if !strings.Contains(css, "--g-bg:"+paletteDark["g-bg"]) {
-		t.Errorf("le fond du thème sombre (%s) n'est pas déclaré dans les var du thème", paletteDark["g-bg"])
+	if !strings.Contains(css, "--color-background:"+paletteDark["g-bg"]) {
+		t.Errorf("le fond du thème sombre (%s) n'est pas déclaré dans les var sémantiques du thème", paletteDark["g-bg"])
+	}
+	if !strings.Contains(css, "--g-bg:var(--color-background)") {
+		t.Errorf("l'alias --g-bg ne pointe pas vers --color-background")
 	}
 	if !strings.Contains(css, "background-color: var(--g-bg)") {
 		t.Errorf("le body ne consomme pas var(--g-bg)")
@@ -149,8 +152,8 @@ func TestPageFramesAlignWithNavbarLogo(t *testing.T) {
 	for _, tt := range pages {
 		t.Run(tt.name, func(t *testing.T) {
 			html := renderedPage(t, tt.node)
-			if strings.Count(html, `max-w-5xl mx-auto px-6`) < 2 {
-				t.Errorf("navbar et contenu ne partagent pas le cadre max-w-5xl/px-6:\n%s", html)
+			if strings.Count(html, `max-w-6xl mx-auto px-6`) < 2 {
+				t.Errorf("navbar et contenu ne partagent pas le cadre max-w-6xl/px-6:\n%s", html)
 			}
 		})
 	}

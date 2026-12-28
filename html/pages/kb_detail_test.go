@@ -51,7 +51,7 @@ func TestPageKBDetailRendersNoteStyle(t *testing.T) {
 
 	// Chaque section remplie est un H2 suivi som texte ; la section vide
 	// (Notes ici) ne s'affiche pas du tout.
-	for _, titre := range []string{"Erreur", "Résolution"} {
+	for _, titre := range []string{"Erreur / Symptôme", "Résolution"} {
 		if !strings.Contains(html, "<h2") || !strings.Contains(html, ">"+titre+"</h2>") {
 			t.Errorf("la section %q n'est pas un H2", titre)
 		}
@@ -109,8 +109,8 @@ func TestPageKBDetailHidesEmptySections(t *testing.T) {
 	if strings.Contains(html, ">Erreur</h2>") || strings.Contains(html, ">Résolution</h2>") {
 		t.Errorf("sections vides rendues malgré leur absence de contenu:\n%s", html)
 	}
-	if !strings.Contains(html, ">Notes</h2>") {
-		t.Errorf("section Notes absente du détail:\n%s", html)
+	if !strings.Contains(html, ">Notes &amp; cause racine</h2>") {
+		t.Errorf("section Notes & cause racine absente du détail:\n%s", html)
 	}
 	if !strings.Contains(html, "note libre") {
 		t.Errorf("contenu de la KB libre absent:\n%s", html)
@@ -127,7 +127,7 @@ func TestPageKBDetailKeepsFilledSections(t *testing.T) {
 
 	html := renderNode(t, PageKBDetail("/kb/detail", dto.KBDetail{KB: k}))
 
-	if !strings.Contains(html, ">Erreur</h2>") || !strings.Contains(html, ">Notes</h2>") {
+	if !strings.Contains(html, ">Erreur / Symptôme</h2>") || !strings.Contains(html, ">Notes &amp; cause racine</h2>") {
 		t.Errorf("sections remplies invisibles:\n%s", html)
 	}
 	if strings.Contains(html, ">Résolution</h2>") {
@@ -247,7 +247,7 @@ func TestPageKBDetailEmptySectionsHidden(t *testing.T) {
 	if strings.Count(html, "— vide —") != 0 {
 		t.Errorf("sections vides encore rendues (mention « — vide — »):\n%s", html)
 	}
-	if strings.Contains(html, ">Notes</h2>") || strings.Contains(html, ">Résolution</h2>") {
+	if strings.Contains(html, ">Notes &amp; cause racine</h2>") || strings.Contains(html, ">Résolution</h2>") {
 		t.Errorf("titres de sections vides rendus:\n%s", html)
 	}
 	if strings.Contains(html, "text-g-subdue") {
@@ -271,14 +271,15 @@ func TestPageKBDetailHasDeleteAction(t *testing.T) {
 	if !strings.Contains(html, `name="id" value="KB-0001"`) {
 		t.Errorf("champ caché id du formulaire de suppression manquant")
 	}
-	// Confirmation UNIQUE et native (dialogue du navigateur), valable avec
-	// comme sans htmx — hx-confirm en doublon demandait deux confirmations
-	// quand htmx est actif (le dialogue natif s'exécute au dispatch).
-	if !strings.Contains(html, `onsubmit`) || !strings.Contains(html, "confirm") {
-		t.Errorf("confirmation native de suppression manquante:\n%s", html)
+	// Confirmation en ligne (data-delete-trigger / confirm / cancel), sans
+	// dialogue navigateur ni hx-confirm.
+	for _, want := range []string{`data-delete-trigger="1"`, `data-delete-confirm="1"`, `data-delete-cancel="1"`, ">Confirmer</button>", ">Annuler</button>"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("confirmation en ligne de suppression incomplète (%q):\n%s", want, html)
+		}
 	}
-	if strings.Contains(html, "hx-confirm") {
-		t.Errorf("double confirmation htmx indue (dialogue natif déjà posé)")
+	if strings.Contains(html, "onsubmit") || strings.Contains(html, "hx-confirm") || strings.Contains(html, "window.confirm") {
+		t.Errorf("dialogue natif de confirmation encore présent (attendu : confirmation en ligne)")
 	}
 	if !strings.Contains(html, ">Supprimer</button>") {
 		t.Errorf("bouton Supprimer manquant")

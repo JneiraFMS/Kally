@@ -14,10 +14,6 @@ import (
 // graphCSS : styles SVG — survol de nœud discret (le libellé s'éclaircit,
 // le point grandit doucement), arêtes liées accentuées en jaune (kg-hot)
 // quand le pointeur survole un nœud, transitions coupées si l'utilisateur
-// préfère les animations réduites.
-// graphCSS : styles SVG — survol de nœud discret (le libellé s'éclaircit,
-// le point grandit doucement), arêtes liées accentuées en jaune (kg-hot)
-// quand le pointeur survole un nœud, transitions coupées si l'utilisateur
 // préfère les animations réduites. Couleurs via var(--g-*) : le même SVG
 // se colore selon le thème actif (dark par défaut / [data-theme=light]).
 // Les attributs de présentation SVG ne supportant pas var(), toutes les
@@ -29,9 +25,10 @@ const graphCSS = `.kg-edge {
 	stroke-linecap: round;
 }
 .kg-edge-link {
-	stroke: var(--g-accent);
+	stroke: var(--g-positive);
 	stroke-opacity: 0.9;
 	stroke-width: 1.6;
+	stroke-dasharray: 6 4;
 }
 .kg-dot { fill: var(--g-cyan); }
 .kg-label {
@@ -50,7 +47,7 @@ const graphCSS = `.kg-edge {
 .kg-node:hover circle { transform: scale(1.5); }
 .kg-node:hover .kg-label { fill: var(--g-hi); }
 .kg-hot {
-	stroke: var(--g-accent) !important;
+	stroke: var(--g-cyan) !important;
 	stroke-opacity: 1 !important;
 	stroke-width: 2.5 !important;
 }
@@ -116,10 +113,10 @@ for (var i = 0; i < nodes.length; i++) {
 // librairie externe (SVG inline).
 func PageKBGraph(currentPath string, kbs []kb.KB) gomponents.Node {
 	content := []gomponents.Node{
-		Div(Class("max-w-5xl mx-auto px-6 py-6 flex items-center justify-between"),
-			H1(Class("text-lg font-semibold text-g-hi"), gomponents.Text("Graphe des KB")),
+		Div(Class("max-w-6xl mx-auto px-6 py-8 flex items-center justify-between"),
+			H1(Class("text-2xl font-semibold tracking-tight text-g-hi"), gomponents.Text("Graphe des KB")),
 			A(Href("/"),
-				Class("px-3.5 py-1.5 rounded-lg bg-g-block text-g-text hover:text-g-hi hover:bg-g-hover text-xs transition-colors"),
+				Class("nord-btn-secondary"),
 				gomponents.Text("Retour"),
 			),
 		),
@@ -127,8 +124,14 @@ func PageKBGraph(currentPath string, kbs []kb.KB) gomponents.Node {
 
 	if len(kbs) == 0 {
 		content = append(content,
-			Div(Class("max-w-5xl mx-auto px-6 pb-8"),
-				P(Class("text-g-text"), gomponents.Text("Aucune KB : le graphe est vide.")),
+			Div(Class("max-w-6xl mx-auto px-6 pb-8"),
+				Div(Class("nord-surface p-8 text-center space-y-3"),
+					P(Class("text-g-text"), gomponents.Text("Aucune KB : le graphe est vide.")),
+					Div(Class("flex items-center justify-center gap-2 flex-wrap"),
+						A(Href("/kb/new"), Class("nord-btn-primary"), gomponents.Text("Créer une KB")),
+						A(Href("/"), Class("nord-btn-secondary"), gomponents.Text("Retour à l'accueil")),
+					),
+				),
 			),
 		)
 		return layout("Graphe des KB", currentPath, content)
@@ -145,8 +148,8 @@ func PageKBGraph(currentPath string, kbs []kb.KB) gomponents.Node {
 	}
 
 	content = append(content,
-		Div(Class("max-w-5xl mx-auto px-6 pb-8 space-y-3"),
-			Div(Class("max-w-3xl bg-g-widget rounded-xl p-8 overflow-x-auto"),
+		Div(Class("max-w-6xl mx-auto px-6 pb-8 space-y-3"),
+			Div(Class("max-w-3xl nord-surface p-8 overflow-x-auto"),
 				gomponents.El("svg",
 					gomponents.Attr("viewBox", "0 0 1000 1000"),
 					gomponents.Attr("class", "w-full h-auto"),
@@ -161,7 +164,21 @@ func PageKBGraph(currentPath string, kbs []kb.KB) gomponents.Node {
 					gomponents.Group(nodes(positions, byID)),
 				),
 			),
-			// Légende : une phrase, ce que montre le graphe
+			// Légende : clé visuelle puis phrase, ce que montre le graphe
+			Div(Class("flex flex-wrap items-center gap-4 text-xs text-g-text"),
+				Span(Class("inline-flex items-center gap-1.5"),
+					Span(Class("inline-block w-2 h-2 rounded-full bg-g-cyan"), gomponents.Attr("aria-hidden", "true")),
+					gomponents.Text("KB"),
+				),
+				Span(Class("inline-flex items-center gap-1.5"),
+					Span(Class("inline-block w-4 border-t border-g-border"), gomponents.Attr("aria-hidden", "true")),
+					gomponents.Text("tag partagé"),
+				),
+				Span(Class("inline-flex items-center gap-1.5"),
+					Span(Class("inline-block w-4 border-t-2 border-dashed border-g-positive"), gomponents.Attr("aria-hidden", "true")),
+					gomponents.Text("lien explicite [[…]]"),
+				),
+			),
 			P(Class("text-xs text-g-text"),
 				gomponents.Text("Un point par KB, une ligne par tag partagé ou lien [[…]] explicite (accentué). Survolez un point pour suivre ses liens, cliquez-le pour ouvrir la fiche."),
 			),

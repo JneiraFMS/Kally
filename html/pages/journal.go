@@ -17,14 +17,20 @@ import (
 // recherche fuzzy partagée (100 % client).
 func PageJournal(currentPath string, page dto.JournalPage) gomponents.Node {
 	content := []gomponents.Node{
-		Div(Class("max-w-5xl mx-auto px-6 py-6 flex items-center justify-between"),
-			H1(Class("text-lg font-semibold text-g-hi"), gomponents.Text("Journal")),
-			A(Href("/"),
-				Class("px-3.5 py-1.5 rounded-lg bg-g-block text-g-text hover:text-g-hi hover:bg-g-hover text-xs transition-colors"),
-				gomponents.Text("Retour"),
+		Div(Class("max-w-6xl mx-auto px-6 py-8 flex items-center justify-between gap-4 flex-wrap"),
+			H1(Class("text-2xl font-semibold tracking-tight text-g-hi"), gomponents.Text("Journal")),
+			Div(Class("flex items-center gap-2"),
+				A(Href("/journal/new"),
+					Class("nord-btn-primary"),
+					gomponents.Text("Nouvelle entrée"),
+				),
+				A(Href("/"),
+					Class("nord-btn-secondary"),
+					gomponents.Text("Retour"),
+				),
 			),
 		),
-		Div(Class("max-w-5xl mx-auto px-6 pb-8 space-y-4"), gomponents.Group(append(
+		Div(Class("max-w-6xl mx-auto px-6 pb-8 space-y-4"), gomponents.Group(append(
 			[]gomponents.Node{todayCard(page.Today, page.TodayExists)},
 			entriesSection(page.Entries)...,
 		))),
@@ -40,21 +46,26 @@ func todayCard(today string, todayExists bool) gomponents.Node {
 	var action gomponents.Node
 	if todayExists {
 		action = A(Href("/journal/"+today),
-			Class("px-4 py-2 rounded-lg text-g-ink bg-g-accent hover:brightness-110 font-medium transition"),
+			Class("nord-btn-primary"),
 			gomponents.Text("Ouvrir la note du jour"),
 		)
 	} else {
 		action = A(Href("/journal/new"),
-			Class("px-4 py-2 rounded-lg text-g-ink bg-g-accent hover:brightness-110 font-medium transition"),
+			Class("nord-btn-primary"),
 			gomponents.Text("Créer la note du jour"),
 		)
 	}
-	titre := "Note du jour"
+	var titre gomponents.Node
 	if today != "" {
-		titre = formatDateFR(today)
+		titre = Time(gomponents.Attr("datetime", today), gomponents.Text(formatDateFR(today)))
+	} else {
+		titre = gomponents.Text("Note du jour")
 	}
-	return Div(Class("bg-g-widget rounded-xl p-6 flex items-center justify-between gap-4"),
-		H2(Class("text-sm font-semibold text-g-hi font-mono"), gomponents.Text(titre)),
+	return Div(Class("bg-g-widget rounded-xl border border-g-border p-6 flex items-center justify-between gap-4 flex-wrap"),
+		Div(Class("space-y-1"),
+			P(Class("text-[11px] uppercase tracking-wider text-g-text"), gomponents.Text("Aujourd'hui")),
+			H2(Class("text-sm font-semibold text-g-hi font-mono tabular-nums"), titre),
+		),
 		action,
 	)
 }
@@ -77,7 +88,7 @@ func entriesSection(entries []domainjournal.Entry) []gomponents.Node {
 		searchField("journal-search", "journal-search-count", "journal-no-results",
 			"Rechercher une entrée… (touche / pour filtrer)",
 			"Aucune entrée correspondant à", false),
-		Div(Class("bg-g-widget rounded-xl px-6 py-4"),
+		Div(Class("bg-g-widget rounded-xl border border-g-border px-6 py-4"),
 			H2(Class("text-sm font-semibold text-g-hi pb-2"), gomponents.Text("Entrées précédentes")),
 			Div(Class("divide-y divide-g-sep"), gomponents.Group(rows)),
 		),
@@ -88,7 +99,7 @@ func entriesSection(entries []domainjournal.Entry) []gomponents.Node {
 
 // emptyEntriesCard reprend l'ancien état vide de la liste d'entrées.
 func emptyEntriesCard() gomponents.Node {
-	return Div(Class("bg-g-widget rounded-xl p-8 text-center"),
+	return Div(Class("nord-surface p-8 text-center"),
 		P(Class("text-g-text"),
 			gomponents.Text("Pas encore d'entrée : la note du jour est le meilleur point de départ.")),
 	)
@@ -98,12 +109,12 @@ func emptyEntriesCard() gomponents.Node {
 // data-search alimente le filtre fuzzy client (dates + début du contenu).
 func entryRow(entry domainjournal.Entry) gomponents.Node {
 	return Div(Data("search", journalSearchKey(entry)),
-		Class("py-2 flex items-baseline gap-3"),
+		Class("py-2.5 px-2 -mx-2 rounded-md flex items-baseline gap-3 hover:bg-g-block transition-colors"),
 		A(Href("/journal/"+entry.Date),
-			Class("font-mono text-g-accent-text font-semibold hover:underline"),
-			gomponents.Text(entry.Date),
+			Class("font-mono text-xs text-g-accent-text font-semibold tabular-nums hover:underline shrink-0"),
+			Time(gomponents.Attr("datetime", entry.Date), gomponents.Text(entry.Date)),
 		),
-		Span(Class("text-g-text text-xs truncate"),
+		Span(Class("text-g-text text-xs truncate flex-1 min-w-0"),
 			gomponents.Text(firstLine(entry.Content)),
 		),
 	)

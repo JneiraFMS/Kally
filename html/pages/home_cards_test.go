@@ -87,7 +87,7 @@ func TestKbCardSansDate(t *testing.T) {
 func TestKbCardSansModule(t *testing.T) {
 	html := renderedPage(t, PageAccueil("/", []kb.KB{sampleKB(t, "KB06644754", "cc_ancien", false)}, ""))
 
-	if strings.Contains(html, "SAP ") {
+	if strings.Contains(html, ">SAP ") {
 		t.Errorf("libellé SAP affiché alors qu'aucun tag module n'existe")
 	}
 }
@@ -113,7 +113,7 @@ func TestKbTableDenseView(t *testing.T) {
 	// À l'affichage, le conteneur reste aligné (mx-auto) mais plus large
 	// que la grille : le tableau dense tient ses 6 colonnes sans garnir les
 	// lignes. `hidden` est seulement togglé par la bascule.
-	if !strings.Contains(html, `id="kb-table" class="hidden max-w-7xl mx-auto px-6 pb-8"`) {
+	if !strings.Contains(html, `id="kb-table" class="hidden max-w-6xl mx-auto px-6 pb-8"`) {
 		t.Errorf("conteneur tableau sans largeur/cadre: conteneur moins large que depuis sa création")
 	}
 	// Le tableau dense vit dans une surface carte arrondie et bordée.

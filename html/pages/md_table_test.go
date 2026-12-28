@@ -52,8 +52,8 @@ func TestMarkdownTableStyles(t *testing.T) {
 	// Le liseré portrait-attribut vit dans la règle combinée
 	// ".md th, .md td" (précédente), pas dans les spécialisations.
 	rule := cssRuleBody(t, html, ".md th, .md td")
-	if !strings.Contains(rule, "border: 1px solid var(--g-border)") {
-		t.Errorf("cellules sans bordure var(--g-border) :\n%s", rule)
+	if !strings.Contains(rule, "border-bottom: 1px solid var(--g-border)") {
+		t.Errorf("cellules sans bordure basse var(--g-border) :\n%s", rule)
 	}
 
 	// ".md th {" (avec accolade) évite d'attraper la règle combinée

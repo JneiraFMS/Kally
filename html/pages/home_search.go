@@ -5,12 +5,9 @@ import (
 	. "maragu.dev/gomponents/html"
 )
 
-// Ordre DOM garanti : les scripts (fuzzy, bascule de vue, grz-local) sont
-// injectés APRÈS les éléments qu'ils pilotent — un script s'exécutant au
-// parsing ne voit pas un élément placé après lui dans le document
-// (régression observée : la bascule cartes/tableau mourait quand la
-// grille était rendue après le script). Voir
-// TestViewToggleScriptComesAfterGrid.
+// Ordre DOM garanti : les scripts (fuzzy, tri, bascule de vue, grz-local)
+// sont injectés APRÈS les éléments qu'ils pilotent — un script s'exécutant
+// au parsing ne voit pas un élément placé après lui dans le document.
 //
 // fuzzyScript est le moteur de recherche fuzzy 100 % client, partagé par
 // toutes les pages qui en déclarent un (accueil : cartes de KB ; journal :
@@ -35,7 +32,7 @@ import (
 //
 // Principe :
 //   - index construit lazily au premier appui de touche (querySelectorAll
-//     une seule fois, jamais re-scantré),
+//     une seule fois, jamais re-scanné),
 //   - scoreur sous-séquence : la requête n'a pas besoin d'être contiguë
 //     ("kbqte" matche "quantite"), bonus lettres consécutives et débuts
 //     de mot pour classer les meilleurs matches,
@@ -53,6 +50,9 @@ var count = document.getElementById(input.getAttribute("data-fuzzy-count"));
 var noResults = document.getElementById(input.getAttribute("data-fuzzy-no-results"));
 var emptyLabel = input.getAttribute("data-fuzzy-empty") || "Aucun résultat pour";
 var reorder = input.hasAttribute("data-fuzzy-order");
+var clearBtn = document.querySelector("[data-fuzzy-clear]");
+var resetLink = document.querySelector("[data-fuzzy-reset]");
+var tagFiltered = document.querySelector("[data-tag-filtered]") !== null;
 
 var cards = null;
 
@@ -116,7 +116,9 @@ function run() {
 		if (show) shown++;
 	}
 
-	if (count) count.textContent = q === "" ? "" : shown + "/" + total;
+	if (count) count.textContent = shown + "/" + total;
+	if (clearBtn) clearBtn.classList.toggle("hidden", input.value === "");
+	if (resetLink) resetLink.classList.toggle("hidden", !(q !== "" || tagFiltered));
 	if (noResults) {
 		noResults.classList.toggle("hidden", q === "" || shown > 0);
 		var msg = noResults.firstElementChild;
@@ -147,6 +149,14 @@ input.addEventListener("keydown", function (e) {
 	}
 });
 
+if (clearBtn) {
+	clearBtn.addEventListener("click", function () {
+		input.value = "";
+		run();
+		input.focus();
+	});
+}
+
 input.addEventListener("input", run);
 
 // Cartes injectées dynamiquement après chargement (bibliothèque locale
@@ -154,6 +164,95 @@ input.addEventListener("input", run);
 // Le hook reste undefined quand la page n'a pas de recherche (aucune KB
 // partagée) : le script local ne l'appelle que s'il existe.
 window.grzFuzzyRefresh = function () { cards = null; run(); };
+
+run();
+})();`
+
+// sortScript : tri client des cartes et des lignes du tableau. Le sélecteur
+// #kb-sort pilote l'ordre (Plus récentes / Plus anciennes / Identifiant /
+// Module / Titre) ; les en-têtes de colonnes du tableau portent
+// data-sort-column et inversent le sens au second clic. Chaque élément
+// porte ses clés data-sort-* (dérivées côté serveur, clones locaux alignés).
+const sortScript = `/* grz-sort */
+(function () {
+"use strict";
+var select = document.getElementById("kb-sort");
+var grid = document.getElementById("kb-cards");
+var tbody = document.getElementById("kb-table-rows");
+if (!select && !grid && !tbody) return;
+
+var state = { key: "modified", dir: "desc" };
+
+function read(el, key) {
+	return el.getAttribute("data-sort-" + key) || "";
+}
+
+function compare(a, b) {
+	var key = state.key;
+	var va = read(a, key), vb = read(b, key);
+	var cmp;
+	if (key === "modified") {
+		cmp = (parseFloat(va) || 0) - (parseFloat(vb) || 0);
+	} else {
+		cmp = va.localeCompare(vb, "fr", { sensitivity: "base" });
+	}
+	if (cmp === 0) cmp = read(a, "id").localeCompare(read(b, "id"));
+	return cmp;
+}
+
+function sortList(list) {
+	list.sort(compare);
+	if (state.dir === "desc") list.reverse();
+}
+
+function apply() {
+	if (grid) {
+		var cards = [];
+		for (var i = 0; i < grid.children.length; i++) {
+			var child = grid.children[i];
+			if (child.hasAttribute && child.hasAttribute("data-sort-id")) cards.push(child);
+		}
+		sortList(cards);
+		for (var c = 0; c < cards.length; c++) grid.appendChild(cards[c]);
+	}
+	if (tbody) {
+		var rows = [];
+		for (var r = 0; r < tbody.children.length; r++) {
+			var row = tbody.children[r];
+			if (row.hasAttribute && row.hasAttribute("data-sort-id")) rows.push(row);
+		}
+		sortList(rows);
+		for (var k = 0; k < rows.length; k++) tbody.appendChild(rows[k]);
+	}
+}
+
+function selectKey() {
+	if (!select) return;
+	var v = select.value;
+	if (v === "recent") { state.key = "modified"; state.dir = "desc"; }
+	else if (v === "old") { state.key = "modified"; state.dir = "asc"; }
+	else if (v === "id") { state.key = "id"; state.dir = "asc"; }
+	else if (v === "module") { state.key = "module"; state.dir = "asc"; }
+	else if (v === "title") { state.key = "title"; state.dir = "asc"; }
+	apply();
+}
+
+if (select) select.addEventListener("change", selectKey);
+
+var headers = document.querySelectorAll("[data-sort-column]");
+for (var h = 0; h < headers.length; h++) {
+	(function (btn) {
+		btn.addEventListener("click", function () {
+			var key = btn.getAttribute("data-sort-column");
+			if (state.key === key) state.dir = state.dir === "asc" ? "desc" : "asc";
+			else { state.key = key; state.dir = key === "modified" ? "desc" : "asc"; }
+			apply();
+		});
+	})(headers[h]);
+}
+
+window.grzApplySort = apply;
+if (select) selectKey();
 })();`
 
 const viewToggleScript = `/* grz-view */
@@ -172,6 +271,7 @@ function render(view) {
 		var pressed = b.getAttribute("data-view-target") === view;
 		b.setAttribute("aria-pressed", pressed ? "true" : "false");
 	}
+	if (window.grzApplySort) window.grzApplySort();
 }
 
 for (var i = 0; i < buttons.length; i++) {
@@ -189,11 +289,12 @@ try {
 })();`
 
 // searchField rend une recherche fuzzy déclarative style command palette :
-// icône loupe à gauche, champ, compteur « n/total » et raccourci « / » à
-// droite. Identique pour l'accueil et le journal : même moteur, même look.
-// L'input reste le marqueur data-fuzzy du moteur (attributs inchangés).
+// icône loupe à gauche, champ flex-1, compteur « n/total » toujours visible,
+// bouton d'effacement et raccourci « / » à droite. Identique pour l'accueil
+// et le journal : même moteur, même look. L'input reste le marqueur
+// data-fuzzy du moteur (attributs inchangés).
 func searchField(inputID, countID, noResultsID, placeholder, emptyLabel string, reorder bool) gomponents.Node {
-	return Div(Class("relative max-w-2xl"),
+	return Div(Class("relative flex-1 min-w-0"),
 		// Loupe décorative : aria-hidden, l'input porte son propre label
 		searchIconSVG(),
 		Input(
@@ -201,16 +302,24 @@ func searchField(inputID, countID, noResultsID, placeholder, emptyLabel string, 
 			Type("search"),
 			AutoComplete("off"),
 			Placeholder(placeholder),
-			Class("w-full pl-10 pr-24 py-2.5 rounded-xl bg-g-widget border border-g-border text-g-hi placeholder-g-text focus:border-g-cyan focus:outline-none transition"),
+			Class("nord-input nord-search w-full placeholder-g-text"),
+			gomponents.Attr("aria-label", placeholder),
 			gomponents.Attr("data-fuzzy"),
 			gomponents.Attr("data-fuzzy-count", countID),
 			gomponents.Attr("data-fuzzy-no-results", noResultsID),
 			gomponents.Attr("data-fuzzy-empty", emptyLabel),
 			gomponents.If(reorder, gomponents.Attr("data-fuzzy-order")),
 		),
-		// Accolades à droite : compteur live puis raccourci clavier
-		Span(Class("absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 pointer-events-none"),
-			Span(ID(countID), Class("font-mono text-xs text-g-text"), gomponents.Text("")),
+		// Accolades à droite : compteur live, bouton d'effacement, raccourci clavier
+		Span(Class("absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5"),
+			Span(ID(countID), Class("font-mono text-xs text-g-text tabular-nums"), gomponents.Text("")),
+			Button(
+				Type("button"),
+				Class("hidden text-g-text hover:text-g-hi leading-none text-base px-1"),
+				gomponents.Attr("data-fuzzy-clear", "1"),
+				gomponents.Attr("aria-label", "Effacer la recherche"),
+				gomponents.Text("×"),
+			),
 			gomponents.El("kbd",
 				Class("rounded border border-g-border bg-g-block px-1.5 py-0.5 font-mono text-[10px] text-g-text"),
 				gomponents.Text("/"),
@@ -251,7 +360,7 @@ func noResultsBlock(blockID, containerClass string) gomponents.Node {
 	}
 	cls += "hidden"
 	return Div(ID(blockID), Class(cls),
-		Div(Class("bg-g-widget rounded-xl p-10 text-center text-g-text"), gomponents.Text("")),
+		Div(Class("nord-surface p-10 text-center text-g-text"), gomponents.Text("")),
 	)
 }
 
@@ -259,6 +368,11 @@ func noResultsBlock(blockID, containerClass string) gomponents.Node {
 // après les éléments filtrables.
 func searchScriptNode() gomponents.Node {
 	return gomponents.El("script", gomponents.Raw(fuzzyScript))
+}
+
+// sortScriptNode retourne l'élément <script> du tri client.
+func sortScriptNode() gomponents.Node {
+	return gomponents.El("script", gomponents.Raw(sortScript))
 }
 
 // viewToggleScriptNode retourne l'élément <script> de la bascule vue,

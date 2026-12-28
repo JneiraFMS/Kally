@@ -7,16 +7,36 @@ import (
 	. "maragu.dev/gomponents/html"
 )
 
-// tableHeaders : colonnes de la vue tableau haute densité.
-// L'ID est cliquable (vers le détail) ; la date est en tabular-nums.
-var tableHeaders = []string{"ID", "Module", "Titre", "Tag", "T-codes", "Date"}
+// tableColumns : colonnes de la vue tableau haute densité — libellé
+// affiché et clé de tri (data-sort-column, script sortScript).
+var tableColumns = []struct {
+	Label string
+	Key   string
+}{
+	{"Identifiant", "id"},
+	{"Module", "module"},
+	{"Titre", "title"},
+	{"Tag", "tag"},
+	{"T-codes", "tcodes"},
+	{"Date", "modified"},
+}
 
-// kbTable : la vue tableau haute densité — en-têtes discrets (fond bloc
-// quasi-neutre), lignes h-9 avec hover, ID mono cliquable, module dérivé,
-// titre + 1re ligne d'erreur tronqués, tag principal, premier T-code,
-// date tabular-nums. Le conteneur porte data-fuzzy-view="table" : le
-// moteur fuzzy ne compte chaque vue qu'une fois (voir fuzzyScript), et la
-// bascule (viewScript) la cache par défaut.
+// tableHeaders : libellés des colonnes (compatibilité test / lecture).
+var tableHeaders = func() []string {
+	labels := make([]string, 0, len(tableColumns))
+	for _, c := range tableColumns {
+		labels = append(labels, c.Label)
+	}
+	return labels
+}()
+
+// kbTable : la vue tableau haute densité — en-têtes triables (fond bloc
+// quasi-neutre), lignes compactes h-11 (44px) cliquables (toute la ligne
+// ouvre le tiroir), ID mono cliquable, module dérivé, titre + 1re ligne
+// d'erreur tronqués, tag principal, premier T-code, date tabular-nums à
+// droite. Le conteneur porte data-fuzzy-view="table" : le moteur fuzzy ne
+// compte chaque vue qu'une fois (voir fuzzyScript), et la bascule
+// (viewScript) la cache par défaut.
 func kbTable(kbs []kb.KB) gomponents.Node {
 	rows := make([]gomponents.Node, 0, len(kbs))
 	for _, k := range kbs {
@@ -24,62 +44,75 @@ func kbTable(kbs []kb.KB) gomponents.Node {
 	}
 
 	var headCells []gomponents.Node
-	for _, h := range tableHeaders {
+	for _, col := range tableColumns {
 		headCells = append(headCells, Th(
 			Scope("col"),
 			// Entête discret : petites capitales espacées, fond bloc porté
-			// par la ligne (kbTable).
+			// par la ligne (kbTable). Le bouton trie la colonne.
 			Class("px-4 py-2.5 text-left text-xs text-g-text font-medium uppercase tracking-wider"),
-			gomponents.Text(h),
+			Button(
+				Type("button"),
+				Class("inline-flex items-center gap-1 uppercase tracking-wider text-g-text hover:text-g-hi transition-colors"),
+				gomponents.Attr("data-sort-column", col.Key),
+				gomponents.Attr("aria-label", "Trier par "+col.Label),
+				Span(gomponents.Text(col.Label)),
+			),
 		))
 	}
 
 	return Div(
 		ID("kb-table"),
-		// Cachée par la bascule (home_search.go) ; dé-shown, le conteneur
-		// est plus large que la grille (max-w-7xl) : 6 colonnes denses
-		// respirent, le titre tronqué profite de l'écran.
-		Class("hidden max-w-7xl mx-auto px-6 pb-8"),
+		// Cachée par la bascule (home_search.go) ; alignée sur le conteneur
+		// principal max-w-6xl.
+		Class("hidden max-w-6xl mx-auto px-6 pb-8"),
 		gomponents.Attr("data-fuzzy-view", "table"),
 		// Surface carte : cadre arrondi bordé, en-têtes sur fond bloc,
-		// cellules qui respirent (px-4) — densité conservée (h-9, text-xs).
-		Div(Class("overflow-hidden rounded-xl border border-g-border bg-g-widget"),
-			// ID de la table : ancre d'injection des lignes d'articles
-			// locaux (grz-local) à côté des lignes KB partagées.
-			Table(ID("kb-table-rows"), Class("w-full text-sm border-collapse text-left"),
+		// défilement horizontal sur petits écrans (overflow-x-auto).
+		Div(Class("overflow-x-auto rounded-xl border border-g-border bg-g-widget"),
+			// L'ancre d'injection des lignes locales (grz-local) vit sur
+			// le corps du tableau.
+			Table(Class("w-full min-w-[680px] text-sm border-collapse text-left"),
 				THead(
 					Tr(
 						Class("bg-g-block border-b border-g-border"),
 						gomponents.Group(headCells),
 					),
 				),
-				gomponents.Group(rows),
+				gomponents.El("tbody",
+					ID("kb-table-rows"),
+					gomponents.Group(rows),
+				),
 			),
 		),
 	)
 }
 
-// kbTableRow : une ligne dense. Clic possible sur l'ID (le lien étendu
-// overlay n'existe pas en tableau : la navigation passe par l'ID mono).
+// kbTableRow : une ligne compacte (44px) cliquable sur toute sa largeur —
+// le tiroir s'ouvre via data-kb-drawer (data-kb-href fournit le repli natif),
+// tout en conservant le lien ID cliquable.
 func kbTableRow(k kb.KB) gomponents.Node {
-	return Tr(
-		Class("h-9 hover:bg-g-hover transition-colors border-b border-g-border"),
+	nodes := []gomponents.Node{
+		Class("h-11 hover:bg-g-block transition-colors border-b border-g-border cursor-pointer"),
 		Data("search", searchText(k)),
+		gomponents.Attr("data-kb-drawer", k.ID),
+		gomponents.Attr("data-kb-href", "/kb/detail?id="+k.ID),
+	}
+	nodes = append(nodes, sortAttrs(k)...)
+	nodes = append(nodes,
 		Td(Class("px-4 font-mono text-xs"),
 			A(Href("/kb/detail?id="+k.ID),
 				Class("text-g-accent-text hover:underline"),
-				// Le tiroir fonctionne aussi depuis la vue tableau
-				gomponents.Attr("data-kb-drawer", k.ID),
 				gomponents.Text(k.ID))),
 		Td(Class("px-4 text-xs text-g-text"), gomponents.Text(moduleSAPLabel(k))),
 		Td(Class("px-4 text-g-text"),
 			Div(Class("max-w-2xl truncate"), gomponents.Text(excerpt(k.Erreur, 90)))),
 		Td(Class("px-4 font-mono text-[11px] text-g-text"), gomponents.Text(firstTagOrNull(k))),
 		Td(Class("px-4 font-mono text-[11px] text-g-text"), gomponents.Text(firstTCodeOrNull(k))),
-		Td(Class("px-4 text-xs text-g-text"),
+		Td(Class("px-4 text-xs text-g-text text-right"),
 			gomponents.If(!k.Modified.IsZero(),
 				Span(Class("tabular-nums"), gomponents.Text(k.Modified.Format("2006-01-02"))))),
 	)
+	return Tr(nodes...)
 }
 
 // moduleSAPLabel : libellé module, tiret absent si non dérivable.
