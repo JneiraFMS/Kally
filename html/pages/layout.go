@@ -858,6 +858,14 @@ select.field-error:focus-visible {
 	border-color: var(--g-positive);
 	background: color-mix(in srgb, var(--g-positive) 12%, var(--g-code));
 }
+/* Surlignage des termes dans les résultats de recherche du journal :
+   fond discret dérivé du warning, le texte conserve son contraste. */
+.journal-mark {
+	background: color-mix(in srgb, var(--g-warning) 30%, transparent);
+	color: inherit;
+	border-radius: 2px;
+	padding: 0 1px;
+}
 .md a { color: var(--g-accent-text); text-decoration: underline; text-underline-offset: 2px; }
 .md a:hover { color: var(--g-hi); }
 .md img {

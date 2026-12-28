@@ -122,6 +122,7 @@ func journalMuxWithKB(repo *fakeJournalRepo, kbRepo *fakeKBRepo) *http.ServeMux 
 	h := newTestJournalHandler(repo, kbRepo)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /journal", h.Page)
+	mux.HandleFunc("GET /journal/search", h.Search)
 	mux.HandleFunc("POST /journal/entry", h.AddEntry)
 	mux.HandleFunc("GET /journal/new", h.ShowNewForm)
 	mux.HandleFunc("POST /journal", h.Create)
@@ -369,6 +370,82 @@ func TestJournalHandlerCreateValidation(t *testing.T) {
 				t.Errorf("Create(%s) sans formulaire ré-affiché", tt.name)
 			}
 		})
+	}
+}
+
+// TestJournalHandlerSearch : GET /journal/search chercher dans le contenu
+// complet (insensible aux accents), filtre par type et KB liée, affiche des
+// résultats surlignés et ignore les filtres invalides.
+func TestJournalHandlerSearch(t *testing.T) {
+	repo := newFakeJournalRepo()
+	seedJournalEntry(t, repo, "2026-11-01", "Correctif appliqué pour l'article SAP")
+	seedStructuredDay(t, repo, "2026-11-03",
+		domainjournal.Item{Time: "09:30", Kind: domainjournal.KindResolved, KBLink: "KB-0001", Content: "diagnostic résolu"},
+		domainjournal.Item{Time: "14:05", Kind: domainjournal.KindTodo, Content: "relancer le fournisseur"},
+	)
+	mux := journalMuxWithKB(repo, newFakeKBRepo("KB-0001", "KB-0002"))
+
+	w := get(t, mux, "/journal/search?q=applique")
+	if w.Code != http.StatusOK {
+		t.Fatalf("Search() status = %d, want 200", w.Code)
+	}
+	body := w.Body.String()
+	for _, want := range []string{
+		"Rechercher dans le journal",
+		`action="/journal/search"`,
+		"2026-11-01",
+		`<mark class="journal-mark">appliqué</mark>`,
+		"1 résultat",
+		"Réinitialiser",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Search(applique) sans %q:\n%s", want, body)
+		}
+	}
+
+	w = get(t, mux, "/journal/search?kind=a_suivre")
+	body = w.Body.String()
+	if !strings.Contains(body, "relancer le fournisseur") || strings.Contains(body, "diagnostic résolu") {
+		t.Errorf("Search(kind=a_suivre) ne filtre pas correctement:\n%s", body)
+	}
+
+	w = get(t, mux, "/journal/search?kb=KB-0001")
+	body = w.Body.String()
+	if !strings.Contains(body, "diagnostic résolu") || !strings.Contains(body, `value="KB-0001" selected`) {
+		t.Errorf("Search(kb=KB-0001) ne filtre pas correctement:\n%s", body)
+	}
+
+	// Filtres invalides : ignorés, pas de 500 ; la recherche reste utilisable.
+	w = get(t, mux, "/journal/search?kind=inconnu&kb=pas+un+id")
+	if w.Code != http.StatusOK {
+		t.Fatalf("Search(filtres invalides) status = %d, want 200", w.Code)
+	}
+	body = w.Body.String()
+	if !strings.Contains(body, "3 résultats") {
+		t.Errorf("Search(filtres invalides) doit tout retourner:\n%s", body)
+	}
+
+	w = get(t, mux, "/journal/search?q=introuvable")
+	body = w.Body.String()
+	if !strings.Contains(body, "Aucune entrée ne correspond à cette recherche") {
+		t.Errorf("Search(sans résultat) sans message dédié:\n%s", body)
+	}
+}
+
+// TestJournalHandlerSearchEmptyJournal : sans aucune entrée, la recherche
+// affiche un état vide et le formulaire reste disponible.
+func TestJournalHandlerSearchEmptyJournal(t *testing.T) {
+	repo := newFakeJournalRepo()
+	mux := journalMux(repo)
+	w := get(t, mux, "/journal/search")
+	if w.Code != http.StatusOK {
+		t.Fatalf("Search() status = %d, want 200", w.Code)
+	}
+	body := w.Body.String()
+	for _, want := range []string{`action="/journal/search"`, "Le journal est vide"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Search(journal vide) sans %q:\n%s", want, body)
+		}
 	}
 }
 

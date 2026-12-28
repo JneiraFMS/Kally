@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"grz/internal/application"
 	"grz/internal/application/dto"
@@ -176,6 +177,38 @@ func (s *JournalService) Update(ctx context.Context, input dto.JournalInput) (do
 // Delete removes a journal day by date, propagating ErrNotFound.
 func (s *JournalService) Delete(ctx context.Context, date string) error {
 	return s.repo.Delete(ctx, date)
+}
+
+// Search filters every journal item by full-text query and optional kind/KB
+// criteria, newest days first, and exposes known KB IDs for the filter
+// selector. An unknown kind filter is rejected with ErrInvalidKind.
+func (s *JournalService) Search(ctx context.Context, criteria dto.JournalSearchCriteria) (dto.JournalSearchPage, error) {
+	criteria.Query = strings.TrimSpace(criteria.Query)
+	criteria.KB = strings.TrimSpace(criteria.KB)
+	if criteria.Kind != "" {
+		normalized, err := domainjournal.NormalizeKind(criteria.Kind)
+		if err != nil {
+			return dto.JournalSearchPage{}, err
+		}
+		criteria.Kind = normalized
+	}
+	entries, err := s.repo.Entries(ctx)
+	if err != nil {
+		return dto.JournalSearchPage{}, err
+	}
+	known, err := s.knownIDs(ctx)
+	if err != nil {
+		return dto.JournalSearchPage{}, err
+	}
+	return dto.JournalSearchPage{
+		Criteria: criteria,
+		Hits: domainjournal.Search(entries, domainjournal.SearchCriteria{
+			Query: criteria.Query,
+			Kind:  criteria.Kind,
+			KB:    criteria.KB,
+		}),
+		KnownIDs: known,
+	}, nil
 }
 
 var _ inbound.JournalApplication = (*JournalService)(nil)

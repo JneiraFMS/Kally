@@ -98,3 +98,20 @@ type JournalEntryPage struct {
 	Next     string
 	KnownIDs []string
 }
+
+// JournalSearchCriteria describes a full-text journal search: free-text
+// query (all terms required), optional kind filter and optional linked KB.
+// Empty fields are not filtered.
+type JournalSearchCriteria struct {
+	Query string
+	Kind  domainjournal.Kind
+	KB    string
+}
+
+// JournalSearchPage is the dedicated search page data: echoed criteria,
+// matching entries newest first and known KB IDs for the filter selector.
+type JournalSearchPage struct {
+	Criteria JournalSearchCriteria
+	Hits     []domainjournal.Hit
+	KnownIDs []string
+}

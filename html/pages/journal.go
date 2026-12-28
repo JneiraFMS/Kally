@@ -204,9 +204,15 @@ func entriesSection(entries []domainjournal.Day, knownIDs []string) []gomponents
 	}
 
 	return []gomponents.Node{
-		searchField("journal-search", "journal-search-count", "journal-no-results",
-			"Rechercher une entrée… (touche / pour filtrer)",
-			"Aucune entrée correspondant à", false),
+		Div(Class("flex flex-wrap items-center gap-2"),
+			searchField("journal-search", "journal-search-count", "journal-no-results",
+				"Rechercher une entrée… (touche / pour filtrer)",
+				"Aucune entrée correspondant à", false),
+			A(Href("/journal/search"),
+				Class("nord-btn-secondary shrink-0"),
+				gomponents.Text("Recherche avancée"),
+			),
+		),
 		Div(Class("bg-g-widget rounded-xl border border-g-border px-6 py-4"),
 			H2(Class("text-sm font-semibold text-g-hi pb-2"), gomponents.Text("Entrées précédentes")),
 			Div(Class("divide-y divide-g-sep"), gomponents.Group(rows)),

@@ -14,6 +14,7 @@ import (
 	"grz/internal/application/dto"
 	"grz/internal/application/ports/inbound"
 	domainjournal "grz/internal/domain/journal"
+	domainkb "grz/internal/domain/kb"
 
 	"maragu.dev/gomponents"
 	. "maragu.dev/gomponents/html"
@@ -128,6 +129,39 @@ func (h *JournalHandler) AddEntry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirectTo(w, r, "/journal")
+}
+
+// Search renders the full-text journal search page (GET /journal/search):
+// query plus optional kind and linked-KB filters, all server-side so it
+// works without JavaScript. Invalid filters are ignored rather than failing.
+func (h *JournalHandler) Search(w http.ResponseWriter, r *http.Request) {
+	page, err := h.app.Search(r.Context(), journalSearchCriteria(r))
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	renderNode(w, pages.PageJournalSearch(r.URL.Path, page))
+}
+
+// journalSearchCriteria décode les critères de recherche depuis la query :
+// q (terme libre), kind (type valide sinon ignoré) et kb (ID valide sinon
+// ignoré).
+func journalSearchCriteria(r *http.Request) dto.JournalSearchCriteria {
+	query := r.URL.Query()
+	criteria := dto.JournalSearchCriteria{
+		Query: strings.TrimSpace(query.Get("q")),
+		Kind:  domainjournal.Kind(strings.TrimSpace(query.Get("kind"))),
+		KB:    strings.TrimSpace(query.Get("kb")),
+	}
+	if criteria.Kind != "" {
+		if _, err := domainjournal.NormalizeKind(criteria.Kind); err != nil {
+			criteria.Kind = ""
+		}
+	}
+	if criteria.KB != "" && domainkb.ValidateID(criteria.KB) != nil {
+		criteria.KB = ""
+	}
+	return criteria
 }
 
 // ShowEntry displays a journal day as a free note (markdown), with day

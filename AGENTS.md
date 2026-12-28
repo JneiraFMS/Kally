@@ -136,7 +136,15 @@ composer: server clock sets the hour, KB choices and known IDs come from
 `KBRepository`), `GET /journal/{date}`, `GET /journal/{date}/edit`
 (legacy field or structured multi-entry form with `structured=1`,
 `item_count`, `item_<i>_{time,kind,kb,content}`), `POST /journal/edit`,
-`POST /journal/delete`.
+`POST /journal/delete`, `GET /journal/search`. La recherche plein texte
+dédiée (`JournalService.Search` + `domain/journal.Search`) rend un
+formulaire GET sans JavaScript (`q` texte libre multi-termes ET insensible
+casse/accents sur contenu et métadonnées, `kind`, `kb`) et des résultats un
+par entrée avec extrait centré sur la première correspondance et termes
+surlignés `<mark class="journal-mark">` (style inline dérivé de
+`g-warning`, aucune couleur en dur). La recherche fuzzy instantanée de
+`/journal` reste le pré-filtre client complémentaire (lien « Recherche
+avancée »).
 
 Persistence formats and filesystem access belong in adapters; domain packages
 must not serialize entities or calculate presentation-specific layout. HTTP
@@ -363,6 +371,9 @@ Utilisé par l'accueil (cartes KB, `searchText` = ID + 1ʳᵉ ligne de l'erreur
 une note legacy les 3 premières lignes non vides, et pour un jour enrichi
 heure, type en clair, KB liée et le début de chaque entrée). Rendu
 seulement quand il y a quelque chose à filtrer (progressive enhancement).
+Le journal dispose en complément d'une recherche serveur plein texte
+`GET /journal/search` (voir section journal) qui couvre tout le contenu
+avec filtres type/KB et surlignage, utilisable sans JavaScript.
 
 ### Images collées
 

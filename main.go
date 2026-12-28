@@ -68,6 +68,7 @@ func main() {
 
 	// Journal (inspiré Logseq) : une note libre datée, plus de routes KB
 	mux.HandleFunc("GET /journal", journalHandler.Page)
+	mux.HandleFunc("GET /journal/search", journalHandler.Search)
 	mux.HandleFunc("POST /journal/entry", journalHandler.AddEntry)
 	mux.HandleFunc("GET /journal/new", journalHandler.ShowNewForm)
 	mux.HandleFunc("POST /journal", journalHandler.Create)

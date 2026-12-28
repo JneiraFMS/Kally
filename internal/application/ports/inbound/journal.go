@@ -17,4 +17,5 @@ type JournalApplication interface {
 	AddItem(ctx context.Context, input dto.JournalItemInput) (domainjournal.Day, error)
 	Update(ctx context.Context, input dto.JournalInput) (domainjournal.Day, error)
 	Delete(ctx context.Context, date string) error
+	Search(ctx context.Context, criteria dto.JournalSearchCriteria) (dto.JournalSearchPage, error)
 }
