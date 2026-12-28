@@ -144,7 +144,7 @@ func PageAccueil(currentPath string, kbs []kb.KB, filtreTags ...string) gomponen
 		header = append(header,
 			Div(Class("flex flex-col sm:flex-row sm:items-center gap-3"),
 				searchField("kb-search", "kb-search-count", "kb-no-results",
-					"Rechercher un ID, message d'erreur, T-code ou tag...",
+					"Rechercher un ID, message ou tag…",
 					"Aucune KB correspondant à", true),
 				Div(Class("flex items-center gap-2 flex-wrap"),
 					kbSortSelect(),

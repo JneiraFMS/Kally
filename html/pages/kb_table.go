@@ -21,15 +21,6 @@ var tableColumns = []struct {
 	{"Date", "modified"},
 }
 
-// tableHeaders : libellés des colonnes (compatibilité test / lecture).
-var tableHeaders = func() []string {
-	labels := make([]string, 0, len(tableColumns))
-	for _, c := range tableColumns {
-		labels = append(labels, c.Label)
-	}
-	return labels
-}()
-
 // kbTable : la vue tableau haute densité — en-têtes triables (fond bloc
 // quasi-neutre), lignes compactes h-11 (44px) cliquables (toute la ligne
 // ouvre le tiroir), ID mono cliquable, module dérivé, titre + 1re ligne

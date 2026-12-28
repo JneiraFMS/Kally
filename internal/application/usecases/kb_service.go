@@ -8,18 +8,22 @@ import (
 	"grz/internal/application/dto"
 	"grz/internal/application/ports/inbound"
 	"grz/internal/application/ports/outbound"
+	domainjournal "grz/internal/domain/journal"
 	domainkb "grz/internal/domain/kb"
 	"grz/internal/kbfile"
 )
 
-// KBService orchestrates knowledge-base use cases through the repository port.
+// KBService orchestrates knowledge-base use cases through the repository
+// ports.
 type KBService struct {
-	repo outbound.KBRepository
+	repo     outbound.KBRepository
+	journals outbound.JournalRepository
 }
 
-// NewKBService injects the repository required by the KB use cases.
-func NewKBService(repo outbound.KBRepository) *KBService {
-	return &KBService{repo: repo}
+// NewKBService injects the repositories required by the KB use cases: KB
+// persistence and journal reads (for journal backlinks on a KB detail).
+func NewKBService(repo outbound.KBRepository, journals outbound.JournalRepository) *KBService {
+	return &KBService{repo: repo, journals: journals}
 }
 
 // List returns all knowledge bases, filtered by the provided tags (AND:
@@ -57,12 +61,17 @@ func (s *KBService) Detail(ctx context.Context, id string) (dto.KBDetail, error)
 	if item == nil {
 		return dto.KBDetail{}, fmt.Errorf("%w: %s", domainkb.ErrNotFound, id)
 	}
+	entries, err := s.journals.Entries(ctx)
+	if err != nil {
+		return dto.KBDetail{}, err
+	}
 	return dto.KBDetail{
-		KB:        *item,
-		Related:   domainkb.Related(items, *item),
-		Backlinks: domainkb.Backlinks(items, id),
-		Neighbors: domainkb.Neighbors(items, id),
-		KnownIDs:  domainkb.IDs(items),
+		KB:               *item,
+		Related:          domainkb.Related(items, *item),
+		Backlinks:        domainkb.Backlinks(items, id),
+		Neighbors:        domainkb.Neighbors(items, id),
+		KnownIDs:         domainkb.IDs(items),
+		JournalBacklinks: domainjournal.Backlinks(entries, id),
 	}, nil
 }
 

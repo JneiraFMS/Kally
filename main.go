@@ -19,12 +19,13 @@ func main() {
 	// Root de composition : les dépendances concrètes sont créées ici
 	// puis injectées dans les adapters inbound.
 	repo := persistence.NewMDRepository(kbDataDir)
-	kbApp := usecases.NewKBService(repo)
-	kbHandler := web.NewKBHandler(kbApp)
 
 	// Le journal partage le répertoire de stockage mais suit ses propres
 	// conventions de fichiers (journal-<date>.md, markdown libre).
 	journalRepo := persistence.NewMDJournalRepository(kbDataDir)
+	kbApp := usecases.NewKBService(repo, journalRepo)
+	kbHandler := web.NewKBHandler(kbApp)
+
 	journalApp := usecases.NewJournalService(journalRepo, repo)
 	journalHandler := web.NewJournalHandler(journalApp)
 

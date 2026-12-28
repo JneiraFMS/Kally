@@ -17,7 +17,7 @@ import (
 // serveur pour distinguer un lien wiki vivant d'un lien mort.
 
 func TestKBServiceSerializeLocalValidatesAndReturnsCanonicalMarkdown(t *testing.T) {
-	service := NewKBService(newFakeRepository())
+	service := NewKBService(newFakeRepository(), newFakeJournalRepository())
 	input := dto.KBInput{ID: "KB-1", Erreur: "e", Notes: "n", Resolution: "r", Tags: "incident"}
 
 	got, err := service.SerializeLocal(input)
@@ -37,7 +37,7 @@ func TestKBServiceSerializeLocalValidatesAndReturnsCanonicalMarkdown(t *testing.
 }
 
 func TestKBServiceParseLocalReturnsFieldsWithoutID(t *testing.T) {
-	service := NewKBService(newFakeRepository())
+	service := NewKBService(newFakeRepository(), newFakeJournalRepository())
 	raw := "---\ntags: [mm]\n---\n\n# KB-1\n\n## Erreur\ntrace\n\n## Notes\nnote\n\n## Résolution\nfix\n"
 
 	parsed, err := service.ParseLocal(raw)
@@ -56,7 +56,7 @@ func TestKBServiceLocalKnownIDsListsSharedKBsOnly(t *testing.T) {
 	repo := newFakeRepository()
 	repo.items["KB-1"] = domainKB(t, "KB-1", "incident")
 	repo.items["KB-2"] = domainKB(t, "KB-2", "kpi")
-	service := NewKBService(repo)
+	service := NewKBService(repo, newFakeJournalRepository())
 
 	ids, err := service.LocalKnownIDs(context.Background())
 	if err != nil {

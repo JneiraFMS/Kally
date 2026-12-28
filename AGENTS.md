@@ -197,8 +197,12 @@ d'alias). `Erreur` reste une trace brute, jamais liée.
   détail n'embarque plus de mini-graphe : la section « KB liées » et le
   graphe global suffisent.
 - Les liens wiki du journal sont résolus côté serveur via `KnownIDs`
-  (même rendu goldmark que les KB, liens morts inclus) ; les rétroliens du
-  journal ne sont pas calculés.
+  (même rendu goldmark que les KB, liens morts inclus). Les rétroliens du
+  journal sont calculés par `domain/journal.Backlinks` (KB liée explicite
+  `KBLink` ou wikilink `[[ID]]`, dédupliqués par entrée, jours récents
+  d'abord) et rendus dans la section « Journal lié » de la fiche KB et du
+  tiroir ; le graphe reste limité aux KB et les fiches locales n'affichent
+  pas ces rétroliens.
 
 ### Drawer latéral + métadonnées dérivées (présentation console)
 
@@ -227,8 +231,8 @@ vue tableau dense optionnelle et un **drawer slide-over** pour le détail.
 - **Drawer** (routes, shell et fragment) : `GET /kb/panel?id=` sert le
   **fragment** `PageKBDetailPanel` (`html/pages/kb_panel.go`,
   `id="kb-panel"`, jamais layout/nav/doctype) réutilisant les builders de
-  la page détail (addSection/monoBody/mdBody/rétroliens/KB liées — fiche
-  adaptative). Le handler `web.KBHandler.Panel` réutilise
+  la page détail (addSection/monoBody/mdBody/rétroliens/KB liées/Journal
+  lié - fiche adaptative). Le handler `web.KBHandler.Panel` réutilise
   `h.app.Detail` : `ValidateID` invalide → 400, inconnu → 404. Le shell
   (`html/pages/kb_drawer.go`, injecté par `PageAccueil` uniquement quand
   il y a des cartes) porte le dialogue accessible (`role="dialog"`,
@@ -1282,7 +1286,8 @@ simulées.
   `Erreur / Symptôme` (`g-negative-text`, trace mono, `Copier` via
   `[data-copy-pre]`), `Notes & cause racine` / `Résolution` (Chroma Nord,
   langage `md-code-lang` + `Copier` par bloc → `Copié`), `Fiches liées`
-  (wikilinks sortants + entrants cliquables dans le tiroir), `KB liées`.
+  (wikilinks sortants + entrants cliquables dans le tiroir), `Journal lié`
+  (entrées du journal citant la KB, si présentes), `KB liées`.
 - **Formulaires** (`form_preview.go`, `kb_create.go`) : bascule
   `Édition / Aperçu` (`data-preview-target="edit|preview"`, `aria-pressed`,
   panneaux `#form-edit-pane` / `#form-preview-pane`) ; l'aperçu rend le
@@ -1303,7 +1308,10 @@ simulées.
   Tags/T-codes + zoom et état vide avec CTA.
 - **Backlog B livré** : composeur journal enrichi + persistance
   (heure/type/KB liée, format v1 additif compatible legacy), liens wiki
-  du journal résolus, graphe Tag/T-code + inspection + contrôles. Restent
-  hors périmètre : rétroliens du journal, statistiques serveur dédiées,
-  revue visuelle dark/light. Voir `docs/plan-nord.md`.
+  du journal résolus, rétroliens du journal sur les fiches KB, recherche
+  plein texte, graphe Tag/T-code + inspection + contrôles. Les statistiques
+  serveur agrégées restent non requises (synthèse calculée en Go). Captures
+  de référence dark/light dans `docs/captures/nord/` (18 vues : accueil
+  cartes/tableau, journal, recherche, graphe, formulaire, fiche code/tableau,
+  tiroir). Voir `docs/plan-nord.md`.
 

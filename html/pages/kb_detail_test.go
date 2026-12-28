@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"grz/internal/application/dto"
+	domainjournal "grz/internal/domain/journal"
 	kb "grz/internal/domain/kb"
 
 	"maragu.dev/gomponents"
@@ -252,6 +253,51 @@ func TestPageKBDetailEmptySectionsHidden(t *testing.T) {
 	}
 	if strings.Contains(html, "text-g-subdue") {
 		t.Errorf("mentions importantes encore en g-subdue (contraste):\n%s", html)
+	}
+}
+
+// TestPageKBDetailJournalBacklinks : les entrées du journal citant la KB
+// sont rendues dans une section dédiée (date cliquable, heure, badge de
+// type, extrait), sur la fiche comme dans le fragment du tiroir ; la section
+// disparaît quand il n'y a aucun rétrolien.
+func TestPageKBDetailJournalBacklinks(t *testing.T) {
+	k, err := kb.NewKB("KB-0001", "e", "n", "r")
+	if err != nil {
+		t.Fatalf("NewKB(): %v", err)
+	}
+	backlinks := []domainjournal.Backlink{
+		{Date: "2026-11-03", Item: domainjournal.Item{
+			Time: "09:30", Kind: domainjournal.KindResolved, Content: "diagnostic [[KB-0001]] résolu",
+		}},
+		{Date: "2026-11-01", Item: domainjournal.Item{
+			Kind: domainjournal.KindNote, Content: strings.Repeat("contexte ", 30) + "fin",
+		}},
+	}
+	detail := dto.KBDetail{KB: k, KnownIDs: []string{k.ID}, JournalBacklinks: backlinks}
+
+	for _, html := range []string{
+		renderNode(t, PageKBDetail("/kb/detail", detail)),
+		renderNode(t, PageKBDetailPanel(detail)),
+	} {
+		for _, want := range []string{
+			">Journal lié</h2>",
+			`href="/journal/2026-11-03"`,
+			`datetime="2026-11-03"`,
+			"3 novembre 2026",
+			`datetime="09:30"`,
+			"Résolu",
+			"diagnostic [[KB-0001]] résolu",
+			"…",
+		} {
+			if !strings.Contains(html, want) {
+				t.Errorf("rétrolien journal sans %q:\n%s", want, html)
+			}
+		}
+	}
+
+	without := renderNode(t, PageKBDetail("/kb/detail", dto.KBDetail{KB: k}))
+	if strings.Contains(without, "Journal lié") {
+		t.Errorf("section Journal lié rendue sans rétrolien:\n%s", without)
 	}
 }
 

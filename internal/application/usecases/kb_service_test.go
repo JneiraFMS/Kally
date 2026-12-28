@@ -9,6 +9,7 @@ import (
 
 	"grz/internal/application"
 	"grz/internal/application/dto"
+	domainjournal "grz/internal/domain/journal"
 	domainkb "grz/internal/domain/kb"
 )
 
@@ -56,7 +57,7 @@ func (r *fakeRepository) Delete(_ context.Context, id string) error {
 
 func TestKBServiceCreateValidatesAndRejectsDuplicates(t *testing.T) {
 	repo := newFakeRepository()
-	service := NewKBService(repo)
+	service := NewKBService(repo, newFakeJournalRepository())
 	input := dto.KBInput{ID: "KB-1", Erreur: "e", Notes: "n", Resolution: "r", Tags: "Incident, kpi"}
 
 	created, err := service.Create(context.Background(), input)
@@ -79,7 +80,7 @@ func TestKBServiceListFiltersByTag(t *testing.T) {
 	repo := newFakeRepository()
 	repo.items["KB-1"] = domainKB(t, "KB-1", "incident")
 	repo.items["KB-2"] = domainKB(t, "KB-2", "kpi")
-	service := NewKBService(repo)
+	service := NewKBService(repo, newFakeJournalRepository())
 
 	got, err := service.List(context.Background(), "incident")
 	if err != nil {
@@ -95,7 +96,7 @@ func TestKBServiceDetailReturnsRelatedKBs(t *testing.T) {
 	repo.items["KB-1"] = domainKB(t, "KB-1", "incident")
 	repo.items["KB-2"] = domainKB(t, "KB-2", "incident")
 	repo.items["KB-3"] = domainKB(t, "KB-3", "kpi")
-	service := NewKBService(repo)
+	service := NewKBService(repo, newFakeJournalRepository())
 
 	detail, err := service.Detail(context.Background(), "KB-1")
 	if err != nil {
@@ -130,7 +131,7 @@ func TestKBServiceDetailReturnsBacklinksAndKnownIDs(t *testing.T) {
 	repo.items["KB-1"] = a
 	repo.items["KB-2"] = b
 	repo.items["KB-3"] = c
-	service := NewKBService(repo)
+	service := NewKBService(repo, newFakeJournalRepository())
 
 	detail, err := service.Detail(context.Background(), "KB-2")
 	if err != nil {
@@ -166,10 +167,43 @@ func TestKBServiceDetailReturnsBacklinksAndKnownIDs(t *testing.T) {
 	}
 }
 
+// TestKBServiceDetailReturnsJournalBacklinks : la fiche KB expose les
+// entrées du journal qui la citent (KB liée explicite ou wikilink),
+// dédupliquées et triées du jour le plus récent au plus ancien.
+func TestKBServiceDetailReturnsJournalBacklinks(t *testing.T) {
+	repo := newFakeRepository()
+	repo.items["KB-1"] = domainKB(t, "KB-1", "incident")
+	journals := newFakeJournalRepository()
+	day, err := domainjournal.NewDay("2026-11-03", []domainjournal.Item{
+		{Time: "09:30", Kind: domainjournal.KindTodo, Content: "voir [[KB-1]]"},
+		{Time: "10:00", Kind: domainjournal.KindResolved, KBLink: "KB-1", Content: "lien explicite"},
+	})
+	if err != nil {
+		t.Fatalf("NewDay(): %v", err)
+	}
+	if err := journals.Save(context.Background(), day); err != nil {
+		t.Fatalf("Save(): %v", err)
+	}
+	service := NewKBService(repo, journals)
+
+	detail, err := service.Detail(context.Background(), "KB-1")
+	if err != nil {
+		t.Fatalf("Detail() inattendu: %v", err)
+	}
+	if len(detail.JournalBacklinks) != 2 {
+		t.Fatalf("Detail().JournalBacklinks = %+v, want 2 entrées", detail.JournalBacklinks)
+	}
+	if detail.JournalBacklinks[0].Date != "2026-11-03" ||
+		detail.JournalBacklinks[0].Item.Time != "09:30" ||
+		detail.JournalBacklinks[1].Item.Time != "10:00" {
+		t.Errorf("Detail().JournalBacklinks = %+v", detail.JournalBacklinks)
+	}
+}
+
 func TestKBServiceUpdateAndDelete(t *testing.T) {
 	repo := newFakeRepository()
 	repo.items["KB-1"] = domainKB(t, "KB-1", "old")
-	service := NewKBService(repo)
+	service := NewKBService(repo, newFakeJournalRepository())
 
 	updated, err := service.Update(context.Background(), dto.KBInput{ID: "KB-1", Erreur: "updated"})
 	if err != nil {
@@ -194,7 +228,7 @@ func TestKBServiceListFiltreAnd(t *testing.T) {
 	repo.items["KB-1"] = domainKB(t, "KB-1", "incident", "kpi")
 	repo.items["KB-2"] = domainKB(t, "KB-2", "incident")
 	repo.items["KB-3"] = domainKB(t, "KB-3", "kpi")
-	service := NewKBService(repo)
+	service := NewKBService(repo, newFakeJournalRepository())
 
 	got, err := service.List(context.Background(), "incident", "kpi")
 	if err != nil {

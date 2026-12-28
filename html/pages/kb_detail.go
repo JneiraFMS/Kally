@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"grz/internal/application/dto"
+	domainjournal "grz/internal/domain/journal"
 	kb "grz/internal/domain/kb"
 
 	"maragu.dev/gomponents"
@@ -52,11 +53,57 @@ func detailSections(detail dto.KBDetail) []gomponents.Node {
 	if strings.TrimSpace(k.Resolution) != "" {
 		sections = append(sections, noteSection("Résolution", mdBody(k.Resolution, detail.KnownIDs)))
 	}
-	sections = append(sections,
-		linkedSection(detail),
-		relatedSection(detail.Related, detail.Neighbors),
-	)
+	sections = append(sections, linkedSection(detail))
+	if len(detail.JournalBacklinks) > 0 {
+		sections = append(sections, journalBacklinksSection(detail.JournalBacklinks))
+	}
+	sections = append(sections, relatedSection(detail.Related, detail.Neighbors))
 	return sections
+}
+
+// journalBacklinksSection rend les entrées du journal qui citent la KB :
+// date cliquable, heure et type éventuels, extrait court du contenu. La
+// section n'est ajoutée par detailSections que lorsqu'elle a de la matière.
+func journalBacklinksSection(backlinks []domainjournal.Backlink) gomponents.Node {
+	rows := make([]gomponents.Node, 0, len(backlinks))
+	for _, backlink := range backlinks {
+		item := backlink.Item
+		meta := []gomponents.Node{
+			A(Href("/journal/"+backlink.Date),
+				Class("font-mono text-xs text-g-accent-text font-semibold tabular-nums hover:underline"),
+				Time(gomponents.Attr("datetime", backlink.Date), gomponents.Text(backlink.Date)),
+			),
+			Span(Class("text-xs text-g-text"), gomponents.Text(formatDateFR(backlink.Date))),
+		}
+		if item.Time != "" {
+			meta = append(meta, Time(
+				gomponents.Attr("datetime", item.Time),
+				Class("font-mono text-xs font-semibold text-g-hi tabular-nums"),
+				gomponents.Text(item.Time),
+			))
+		}
+		meta = append(meta, journalKindBadge(item.Kind))
+		rows = append(rows, Div(Class("py-1.5 space-y-1"),
+			Div(Class("flex items-center gap-2 flex-wrap"), gomponents.Group(meta)),
+			P(Class("text-sm text-g-hi break-words leading-relaxed"),
+				gomponents.Text(journalBacklinkExcerpt(item.Content))),
+		))
+	}
+	return noteSection("Journal lié",
+		Div(Class("divide-y divide-g-sep"), gomponents.Group(rows)),
+	)
+}
+
+// journalBacklinkExcerpt normalise les espaces et borne l'extrait affiché
+// d'une entrée du journal pour garder la fiche lisible.
+func journalBacklinkExcerpt(content string) string {
+	text := strings.Join(strings.Fields(content), " ")
+	const maxRunes = 160
+	runes := []rune(text)
+	if len(runes) <= maxRunes {
+		return text
+	}
+	return string(runes[:maxRunes]) + " …"
 }
 
 // errorSection rend la trace brute de l'Erreur / du Symptôme : titre en

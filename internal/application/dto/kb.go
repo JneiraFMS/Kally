@@ -39,6 +39,9 @@ type KBDetail struct {
 	// tell an existing wiki link from a missing one (missing links offer the
 	// creation form).
 	KnownIDs []string
+	// JournalBacklinks are the journal entries citing KB (explicit KB link or
+	// [[...]] wiki link), newest days first.
+	JournalBacklinks []domainjournal.Backlink
 }
 
 // JournalItemInput is one item of a journal day submitted by an inbound
