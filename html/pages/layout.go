@@ -980,9 +980,10 @@ select.field-error:focus-visible {
 	border-color: var(--g-positive);
 	background: color-mix(in srgb, var(--g-positive) 12%, var(--g-code));
 }
-/* Surlignage des termes dans les résultats de recherche du journal :
-   fond discret dérivé du warning, le texte conserve son contraste. */
-.journal-mark {
+/* Surlignage des termes dans les résultats de recherche plein texte
+   (journal et KB) : fond discret dérivé du warning, le texte conserve son
+   contraste. */
+.search-mark {
 	background: color-mix(in srgb, var(--g-warning) 30%, transparent);
 	color: inherit;
 	border-radius: 2px;

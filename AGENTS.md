@@ -99,8 +99,9 @@ The exact directory structure may be adapted to the project, but the architectur
 The current implementation keeps those boundaries in these packages:
 
 ```text
-internal/domain/kb                          # KB entity and domain rules (tags, graph, wiki links)
+internal/domain/kb                          # KB entity and domain rules (tags, graph, wiki links, full-text search)
 internal/domain/wikilink                    # [[cible]] grammar and extraction (pure, no HTML/storage)
+internal/domain/textsearch                  # shared full-text primitives (case/accent fold, tokens, match)
 internal/domain/journal                     # journal day/items (time, kind, KB link, markdown; dated — Logseq)
 internal/domain/media                       # pasted-image rules (formats, size, content-addressed names)
 internal/kbfile                             # canonical KB file format codec (Serialize/Parse, shared by server repo and local library)
@@ -141,10 +142,10 @@ dédiée (`JournalService.Search` + `domain/journal.Search`) rend un
 formulaire GET sans JavaScript (`q` texte libre multi-termes ET insensible
 casse/accents sur contenu et métadonnées, `kind`, `kb`) et des résultats un
 par entrée avec extrait centré sur la première correspondance et termes
-surlignés `<mark class="journal-mark">` (style inline dérivé de
-`g-warning`, aucune couleur en dur). La recherche fuzzy instantanée de
-`/journal` reste le pré-filtre client complémentaire (lien « Recherche
-avancée »).
+surlignés `<mark class="search-mark">` (helper partagé
+`html/pages/search_highlight.go`, style inline dérivé de `g-warning`,
+aucune couleur en dur). La recherche fuzzy instantanée de `/journal` reste
+le pré-filtre client complémentaire (lien « Recherche avancée »).
 
 Persistence formats and filesystem access belong in adapters; domain packages
 must not serialize entities or calculate presentation-specific layout. HTTP
@@ -380,6 +381,30 @@ seulement quand il y a quelque chose à filtrer (progressive enhancement).
 Le journal dispose en complément d'une recherche serveur plein texte
 `GET /journal/search` (voir section journal) qui couvre tout le contenu
 avec filtres type/KB et surlignage, utilisable sans JavaScript.
+
+### Recherche plein texte des KB (`GET /kb/search`)
+
+Symétrique de la recherche journal, accessible sans JavaScript :
+
+- `internal/domain/textsearch` porte les primitives pures partagées
+  (`Fold`, `Tokens`, `Matches`) : minuscules, accents/ligatures repliés,
+  tous les termes requis (ET). `domain/journal.Search` et `domain/kb.Search`
+  les consomment ; le surlignage de présentation vit dans
+  `html/pages/search_highlight.go` (classe `<mark class="search-mark">`).
+- `kb.Search(kbs, SearchCriteria{Query, Tag})` cherche dans l'ID, les tags,
+  l'Erreur, les Notes et la Résolution ; le filtre `Tag` s'ajoute en ET.
+  Chaque `Hit{KB, Field}` désigne le champ d'extrait le plus pertinent
+  (nombre de termes trouvés, égalités départagées par la priorité
+  Notes > Résolution > Erreur > Tags > ID). Résultats dans l'ordre du dépôt.
+- `KBService.Search` normalise la requête (trim) et le tag
+  (`NormalizeTagFilter`, tag invalide ignoré), expose `KnownTags` (tags
+  distincts triés) et `KBSearchPage` (`Criteria`, `Hits`, `KnownTags`).
+- `GET /kb/search?q=&tag=` (`KBHandler.Search` → `PageKBSearch`) rend un
+  formulaire GET (terme, sélecteur de tag), un compteur `role="status"`, et
+  par résultat l'ID cliquable, le module, la date, le titre, les tags et un
+  extrait surligné de la section trouvée ; états vides dédiés (base vide /
+  recherche sans résultat). L'accueil expose un lien « Recherche avancée »
+  à côté de la recherche fuzzy, qui reste le pré-filtre client.
 
 ### Images collées
 

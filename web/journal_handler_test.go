@@ -394,7 +394,7 @@ func TestJournalHandlerSearch(t *testing.T) {
 		"Rechercher dans le journal",
 		`action="/journal/search"`,
 		"2026-11-01",
-		`<mark class="journal-mark">appliqué</mark>`,
+		`<mark class="search-mark">appliqué</mark>`,
 		"1 résultat",
 		"Réinitialiser",
 	} {

@@ -5,38 +5,6 @@ import (
 	"testing"
 )
 
-// TestFold : repliage casse/accents et ligatures pour une recherche
-// insensible à la casse et aux accents.
-func TestFold(t *testing.T) {
-	tests := []struct {
-		in   string
-		want string
-	}{
-		{"Été À l'École", "ete a l'ecole"},
-		{"Résolu", "resolu"},
-		{"CŒUR et ÆTHER", "coeur et aether"},
-		{"À suivre", "a suivre"},
-		{"", ""},
-	}
-	for _, tt := range tests {
-		if got := Fold(tt.in); got != tt.want {
-			t.Errorf("Fold(%q) = %q, want %q", tt.in, got, tt.want)
-		}
-	}
-}
-
-// TestTokens : découpage sur les espaces après repliage, sans doublons.
-func TestTokens(t *testing.T) {
-	got := Tokens("  Résolu   résolu  [[KB-0001]] ")
-	want := []string{"resolu", "[[kb-0001]]"}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("Tokens() = %v, want %v", got, want)
-	}
-	if got := Tokens("   "); len(got) != 0 {
-		t.Errorf("Tokens(vide) = %v, want vide", got)
-	}
-}
-
 // TestSearch : recherche plein texte multi-termes (ET) insensible aux
 // accents, sur le contenu et les métadonnées (date, heure, type, KB liée),
 // avec filtres type et KB, jours du plus récent au plus ancien.

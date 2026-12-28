@@ -66,7 +66,7 @@ func TestPageJournalSearchResults(t *testing.T) {
 		"Résolu",
 		`href="/kb/detail?id=KB-0001"`,
 		"1 résultat",
-		`<mark class="journal-mark">appliqué</mark>`,
+		`<mark class="search-mark">appliqué</mark>`,
 		"Réinitialiser",
 	} {
 		if !strings.Contains(html, want) {
@@ -87,12 +87,12 @@ func TestPageJournalSearchHighlight(t *testing.T) {
 		})},
 	}))
 
-	if strings.Count(html, `class="journal-mark"`) != 2 {
+	if strings.Count(html, `class="search-mark"`) != 2 {
 		t.Errorf("attendu 2 termes surlignés:\n%s", html)
 	}
 	for _, want := range []string{
-		`<mark class="journal-mark">RÉSOLU</mark>`,
-		`<mark class="journal-mark">vérifié</mark>`,
+		`<mark class="search-mark">RÉSOLU</mark>`,
+		`<mark class="search-mark">vérifié</mark>`,
 		"… ",
 		"1 résultat",
 	} {

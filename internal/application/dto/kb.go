@@ -44,6 +44,23 @@ type KBDetail struct {
 	JournalBacklinks []domainjournal.Backlink
 }
 
+// KBSearchCriteria describes a full-text knowledge-base search: free-text
+// query (all terms required) and optional tag filter. Empty fields are not
+// filtered.
+type KBSearchCriteria struct {
+	Query string
+	Tag   string
+}
+
+// KBSearchPage is the dedicated KB search page data: echoed criteria,
+// matching KB hits in repository order and known tags for the filter
+// selector.
+type KBSearchPage struct {
+	Criteria  KBSearchCriteria
+	Hits      []domainkb.Hit
+	KnownTags []string
+}
+
 // JournalItemInput is one item of a journal day submitted by an inbound
 // adapter: time (HH:MM, optional), kind, optional linked KB and free
 // markdown content.

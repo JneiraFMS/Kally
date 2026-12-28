@@ -133,7 +133,7 @@ données/contrats backend sont documentées en backlog B et non simulées.
 - [x] Recherche serveur plein texte dédiée (`GET /journal/search`) :
   `domain/journal.Search` (termes multiples en ET, repliage casse/accents,
   contenu + métadonnées date/heure/type/KB), filtres type et KB liée, extraits
-  centrés sur la première correspondance avec `<mark class="journal-mark">`,
+  centrés sur la première correspondance avec `<mark class="search-mark">`,
   formulaire GET fonctionnant sans JavaScript ; la recherche fuzzy client de
   `/journal` reste accessible via le lien « Recherche avancée ».
 

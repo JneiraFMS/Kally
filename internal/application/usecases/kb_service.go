@@ -3,6 +3,7 @@ package usecases
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"grz/internal/application"
 	"grz/internal/application/dto"
@@ -72,6 +73,27 @@ func (s *KBService) Detail(ctx context.Context, id string) (dto.KBDetail, error)
 		Neighbors:        domainkb.Neighbors(items, id),
 		KnownIDs:         domainkb.IDs(items),
 		JournalBacklinks: domainjournal.Backlinks(entries, id),
+	}, nil
+}
+
+// Search filters knowledge bases by full-text query and optional tag,
+// newest-independent repository order, and exposes known tags for the filter
+// selector.
+func (s *KBService) Search(ctx context.Context, criteria dto.KBSearchCriteria) (dto.KBSearchPage, error) {
+	criteria.Query = strings.TrimSpace(criteria.Query)
+	tag := strings.TrimSpace(criteria.Tag)
+	criteria.Tag = ""
+	if tags := domainkb.NormalizeTagFilter([]string{tag}); len(tags) > 0 {
+		criteria.Tag = tags[0]
+	}
+	items, err := s.repo.FindAll(ctx)
+	if err != nil {
+		return dto.KBSearchPage{}, err
+	}
+	return dto.KBSearchPage{
+		Criteria:  criteria,
+		Hits:      domainkb.Search(items, domainkb.SearchCriteria{Query: criteria.Query, Tag: criteria.Tag}),
+		KnownTags: domainkb.AllTags(items),
 	}, nil
 }
 
