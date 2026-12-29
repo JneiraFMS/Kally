@@ -110,6 +110,8 @@ internal/application/usecases                # KBService, JournalService and Med
 internal/application/dto                     # application input/output models
 internal/application/ports/{inbound,outbound} # application contracts
 internal/adapters/outbound/persistence       # Markdown + media file repositories
+internal/adapters/inbound/mcp                # inbound MCP adapter (stdio tools over inbound.KBApplication)
+cmd/grz-mcp                                  # MCP stdio binary (composition root, -kb-dir flag)
 web                                          # inbound HTTP adapters (kb_handler, journal_handler, media_handler, kb_local_handler)
 html/pages                                   # HTML presentation adapter (pages gomponents ; scripts JS dans web/assets/)
 main.go                                      # dependency composition root
@@ -150,6 +152,62 @@ le pré-filtre client complémentaire (lien « Recherche avancée »).
 Persistence formats and filesystem access belong in adapters; domain packages
 must not serialize entities or calculate presentation-specific layout. HTTP
 handlers depend on the inbound application port, never directly on a repository.
+
+### Serveur MCP (`cmd/grz-mcp`, transport stdio)
+
+Un agent IA peut rechercher, lire, créer et mettre à jour des KB via un
+serveur MCP local (SDK officiel `github.com/modelcontextprotocol/go-sdk`,
+transport stdio, aucun port réseau ni authentification).
+
+- `internal/adapters/inbound/mcp/server.go` : adaptateur entrant sans logique
+  métier ni persistance, qui n'appelle que `inbound.KBApplication`
+  (`KBService`). Outils exposés : `kb_search` (query + tag), `kb_get`
+  (fiche + related/backlinks/neighbors/duplicates/journalBacklinks),
+  `kb_list` (filtre tags), `kb_create`, `kb_update`. **`kb_delete` n'est
+  volontairement pas exposé** (action irréversible confiée à un agent).
+  Annotations MCP : lecture `readOnlyHint` ; `kb_create` non destructif ;
+  `kb_update` destructif et idempotent.
+- `kb_create` : si `id` est omis, génère `KB` + 7 chiffres aléatoires
+  (`crypto/rand`) sans collision avec les KB existantes ; sinon l'ID fourni
+  est validé par le domaine (`[A-Za-z0-9_-]+`) et refusé s'il existe déjà
+  (message orientant vers `kb_get`/`kb_update`). Retourne les doublons de
+  symptôme (`kb.Duplicates`).
+- `kb_update` : mise à jour **partielle** — récupère la fiche via `Get`,
+  n'écrase que les champs fournis (pointeurs `*string`, `*[]string` dans le
+  schéma d'entrée) ; une chaîne vide ou un tableau vide efface explicitement
+  le champ. Les tags/T-codes sont re-normalisés par le domaine.
+- `cmd/grz-mcp/main.go` : composition root dédiée
+  (`MDRepository` + `MDJournalRepository` + `KBService`), flag `-kb-dir`
+  (défaut `data/kb`) ; stdout réservé au flux JSON-RPC, logs sur stderr.
+  Configuration opencode V2 (les serveurs vivent sous `mcp.servers`, pas
+  directement sous `mcp` ; le SDK négocie 2026-07-28 ou le handshake legacy) :
+
+  ```jsonc
+  {
+    "$schema": "https://opencode.ai/config.json",
+    "mcp": {
+      "servers": {
+        "grz": {
+          "type": "local",
+          "command": ["go", "run", "./cmd/grz-mcp", "-kb-dir", "data/kb"],
+          "cwd": "."
+        }
+      }
+    }
+  }
+  ```
+
+  Depuis un autre dossier, préférer le binaire compilé
+  (`go build -o bin/grz-mcp.exe ./cmd/grz-mcp`) avec des chemins absolus
+  pour l'exécutable et `-kb-dir`. Claude Desktop utilise `mcpServers` avec
+  `command` (chaîne) + `args` séparés.
+
+- Tests : `internal/adapters/inbound/mcp/server_test.go` (client MCP en
+  mémoire sur transports `NewInMemoryTransports`, dépôts réels sur
+  `t.TempDir()` : création/persistance .md, ID auto + collision, doublons,
+  liens/rétroliens, recherche/liste, update partiel et effacement, erreurs
+  d'outil) et `cmd/grz-mcp/main_test.go` (client MCP sur pipes I/O, création
+  puis fichier `.md` écrit). Limite v1 : pas d'outils journal ni suppression.
 
 ### Format des fichiers KB et contenu utilisateur
 
