@@ -35,7 +35,7 @@ func TestKBHandlerPanelFragment(t *testing.T) {
 	if !strings.Contains(body, "KB-0001") {
 		t.Errorf("fragment sans l'identifiant de la fiche")
 	}
-	if strings.Contains(body, "<!doctype") || strings.Contains(body, "<nav") {
+	if strings.Contains(body, "<!doctype") || strings.Contains(body, `class="sidebar"`) {
 		t.Errorf("Panel() a rendu une page complète au lieu du fragment")
 	}
 }
@@ -58,7 +58,7 @@ func TestKBHandlerPanelCarriesActions(t *testing.T) {
 	if !strings.Contains(body, "Modifier") || !strings.Contains(body, `href="/kb/edit?id=KB-0001"`) {
 		t.Errorf("bouton Modifier absent du fragment du tiroir:\n%.400s", body)
 	}
-	if !strings.Contains(body, `hx-post="/kb/delete"`) || !strings.Contains(body, `value="KB-0001"`) {
+	if !strings.Contains(body, `action="/kb/delete"`) || !strings.Contains(body, `value="KB-0001"`) || !strings.Contains(body, `data-delete-trigger="1"`) {
 		t.Errorf("bouton Supprimer absent du fragment du tiroir:\n%.400s", body)
 	}
 }

@@ -340,8 +340,14 @@ func TestKBHandlerHomeShowsKBCards(t *testing.T) {
 			t.Errorf("Home() n'affiche pas la carte de %s", id)
 		}
 	}
-	if strings.Contains(w.Body.String(), "<form") {
-		t.Errorf("Home() ne doit plus contenir de formulaire")
+	if strings.Contains(w.Body.String(), `action="/kb"`) || strings.Contains(w.Body.String(), `action="/kb/quick"`) {
+		t.Errorf("Home() ne doit pas contenir de formulaire de création")
+	}
+	// La vue split rend le lecteur initial (fragment) : marqueurs attendus.
+	for _, want := range []string{`id="kb-workspace"`, `data-kb-view="split"`, `id="kb-panel"`, `data-kb-open="KB-0001"`} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("Home() sans %q", want)
+		}
 	}
 }
 
@@ -545,7 +551,7 @@ func TestKBHandlerDetailRendersWikiLinksAndBacklinks(t *testing.T) {
 	w = httptest.NewRecorder()
 	h.Detail(w, req)
 	body = w.Body.String()
-	if !strings.Contains(body, "Références liées") {
+	if !strings.Contains(body, "Fiches entrantes") {
 		t.Errorf("Detail(KB-0002) sans section de rétroliens")
 	}
 	if !strings.Contains(body, "erreur source") {
@@ -579,7 +585,7 @@ func TestKBHandlerDetailAndPanelRenderJournalBacklinks(t *testing.T) {
 		}
 		body := w.Body.String()
 		for _, want := range []string{
-			"Journal lié",
+			"Mentions dans le journal",
 			`href="/journal/2026-11-03"`,
 			"diagnostic [[KB-0001]] résolu",
 		} {
@@ -795,8 +801,8 @@ func TestKBHandlerHomeFiltrePlusieursTags(t *testing.T) {
 	if !strings.Contains(body, "KB-0001") {
 		t.Errorf("Home(multi tags) n'affiche pas KB-0001")
 	}
-	if strings.Contains(body, "KB-0002") || strings.Contains(body, "KB-0003") {
-		t.Errorf("Home(multi tags) affiche une KB hors filtre AND: %s", body)
+	if strings.Contains(body, `data-kb-open="KB-0002"`) || strings.Contains(body, `data-kb-open="KB-0003"`) {
+		t.Errorf("Home(multi tags) liste une KB hors filtre AND")
 	}
 }
 

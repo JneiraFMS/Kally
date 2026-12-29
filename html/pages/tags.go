@@ -7,19 +7,18 @@ import (
 	. "maragu.dev/gomponents/html"
 )
 
-// tagBadges rend les tags d'une KB en pills neutres cliquables vers le
-// filtre /?tag=xxx. Vide pour une KB sans tag. Le tag est échappé avec
-// url.QueryEscape pour rester une URL valide quel que soit son contenu.
+// tagBadges rend les tags d'une KB en texte nu cliquable vers /?tag=xxx
+// (métadonnées sobres, aucune pilule encadrée).
 func tagBadges(tags []string) gomponents.Node {
 	var badges []gomponents.Node
-	for _, tag := range tags {
-		badges = append(badges,
-			A(Href("/?tag="+url.QueryEscape(tag)),
-				Class("inline-block px-2.5 py-0.5 rounded-md border border-g-border bg-g-block text-g-text text-xs hover:text-g-hi hover:border-g-cyan transition-colors"),
-				gomponents.Text(tag),
-			),
-		)
+	for i, tag := range tags {
+		if i > 0 {
+			badges = append(badges, Span(Class("meta-sep"), gomponents.Attr("aria-hidden", "true"), gomponents.Text("·")))
+		}
+		badges = append(badges, A(Href("/?tag="+url.QueryEscape(tag)),
+			Class("tag-link mono"),
+			gomponents.Text(tag),
+		))
 	}
-
-	return Div(Class("flex flex-wrap gap-1.5"), gomponents.Group(badges))
+	return Span(Class("kb-tag-list"), gomponents.Group(badges))
 }

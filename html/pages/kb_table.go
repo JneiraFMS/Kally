@@ -1,14 +1,16 @@
 package pages
 
 import (
+	"net/url"
+
 	kb "grz/internal/domain/kb"
 
 	"maragu.dev/gomponents"
 	. "maragu.dev/gomponents/html"
 )
 
-// tableColumns : colonnes de la vue tableau haute densité — libellé
-// affiché et clé de tri (data-sort-column, script sortScript).
+// tableColumns : colonnes de la vue tableau — libellé affiché et clé de
+// tri (data-sort-column, kb.js).
 var tableColumns = []struct {
 	Label string
 	Key   string
@@ -21,95 +23,63 @@ var tableColumns = []struct {
 	{"Date", "modified"},
 }
 
-// kbTable : la vue tableau haute densité — en-têtes triables (fond bloc
-// quasi-neutre), lignes compactes h-11 (44px) cliquables (toute la ligne
-// ouvre le tiroir), ID mono cliquable, module dérivé, titre + 1re ligne
-// d'erreur tronqués, tag principal, premier T-code, date tabular-nums à
-// droite. Le conteneur porte data-fuzzy-view="table" : le moteur fuzzy ne
-// compte chaque vue qu'une fois (voir fuzzyScript), et la bascule
-// (viewScript) la cache par défaut.
-func kbTable(kbs []kb.KB) gomponents.Node {
-	rows := make([]gomponents.Node, 0, len(kbs))
-	for _, k := range kbs {
-		rows = append(rows, kbTableRow(k))
-	}
-
-	var headCells []gomponents.Node
+// kbTable rend le tableau dense : en-têtes triables, lignes de 44 px
+// cliquables, défilement horizontal interne sur petit écran.
+func kbTable(rows []gomponents.Node) gomponents.Node {
+	headCells := make([]gomponents.Node, 0, len(tableColumns))
 	for _, col := range tableColumns {
+		cls := "th-sort"
+		if col.Key == "modified" {
+			cls += " th-right"
+		}
 		headCells = append(headCells, Th(
 			Scope("col"),
-			// Entête discret : petites capitales espacées, fond bloc porté
-			// par la ligne (kbTable). Le bouton trie la colonne.
-			Class("px-4 py-2.5 text-left text-xs text-g-text font-medium uppercase tracking-wider"),
+			Class(cls),
 			Button(
 				Type("button"),
-				Class("inline-flex items-center gap-1 uppercase tracking-wider text-g-text hover:text-g-hi transition-colors"),
-				gomponents.Attr("data-sort-column", col.Key),
+				Class("th-sort-btn"),
+				Data("sort-column", col.Key),
 				gomponents.Attr("aria-label", "Trier par "+col.Label),
 				Span(gomponents.Text(col.Label)),
+				Span(Class("sort-arrow"), gomponents.Attr("aria-hidden", "true"), gomponents.Text("↕")),
 			),
 		))
 	}
 
-	return Div(
-		ID("kb-table"),
-		// Cachée par la bascule (home_search.go) ; alignée sur le conteneur
-		// principal max-w-[1600px].
-		Class("hidden max-w-[1600px] mx-auto px-6 pb-8"),
-		gomponents.Attr("data-fuzzy-view", "table"),
-		// Surface carte : cadre arrondi bordé, en-têtes sur fond bloc,
-		// défilement horizontal sur petits écrans (overflow-x-auto).
-		Div(Class("overflow-x-auto rounded-xl border border-g-border bg-g-widget"),
-			// L'ancre d'injection des lignes locales (grz-local) vit sur
-			// le corps du tableau.
-			Table(Class("w-full min-w-[680px] text-sm border-collapse text-left"),
-				THead(
-					Tr(
-						Class("bg-g-block border-b border-g-border"),
-						gomponents.Group(headCells),
-					),
-				),
-				gomponents.El("tbody",
-					ID("kb-table-rows"),
-					gomponents.Group(rows),
-				),
-			),
+	return Div(Class("table-wrap kb-table-wrap"),
+		Table(Class("kb-table"),
+			THead(Tr(gomponents.Group(headCells))),
+			gomponents.El("tbody", ID("kb-table-rows"), gomponents.Group(rows)),
 		),
 	)
 }
 
-// kbTableRow : une ligne compacte (44px) cliquable sur toute sa largeur —
-// le tiroir s'ouvre via data-kb-drawer (data-kb-href fournit le repli natif),
-// tout en conservant le lien ID cliquable.
+// kbTableRow rend une ligne du tableau dense : ID mono cliquable, module,
+// titre tronqué, tag principal, premier T-code, date tabular-nums alignée à
+// droite. Toute la ligne ouvre le lecteur/tiroir via data-kb-open.
 func kbTableRow(k kb.KB) gomponents.Node {
 	titre, _ := cardTitle(k)
-	nodes := []gomponents.Node{
-		Class("h-11 hover:bg-g-block transition-colors border-b border-g-border cursor-pointer"),
-		Data("search", searchText(k)),
-		gomponents.Attr("data-kb-drawer", k.ID),
-		gomponents.Attr("data-kb-href", "/kb/detail?id="+k.ID),
-	}
-	nodes = append(nodes, sortAttrs(k)...)
-	nodes = append(nodes,
-		Td(Class("px-4 font-mono text-xs"),
-			A(Href("/kb/detail?id="+k.ID),
-				Class("text-g-accent-text hover:underline"),
-				gomponents.Text(k.ID))),
-		Td(Class("px-4 text-xs text-g-text"), gomponents.Text(moduleSAPLabel(k))),
-		Td(Class("px-4 text-g-text"),
-			Div(Class("max-w-2xl truncate"), gomponents.Text(excerpt(titre, 90)))),
-		Td(Class("px-4 font-mono text-[11px] text-g-text"), gomponents.Text(firstTagOrNull(k))),
-		Td(Class("px-4 font-mono text-[11px] text-g-text"), gomponents.Text(firstTCodeOrNull(k))),
-		Td(Class("px-4 text-xs text-g-text text-right"),
-			gomponents.If(!k.Modified.IsZero(),
-				Span(Class("tabular-nums"), gomponents.Text(k.Modified.Format("2006-01-02"))))),
+	attrs := append([]gomponents.Node{
+		Class("kb-row"),
+		Data("kb-row", "1"),
+		Data("kb-href", "/kb/detail?id="+url.QueryEscape(k.ID)),
+	}, kbItemAttrs(k)...)
+	attrs = append(attrs,
+		Td(Class("td-id"),
+			A(Href("/kb/detail?id="+url.QueryEscape(k.ID)), Class("mono id-link"), gomponents.Text(k.ID))),
+		Td(Class("td-module"), gomponents.Text(moduleSAPLabel(k))),
+		Td(Class("td-title"), Div(Class("truncate"), gomponents.Text(excerpt(titre, 90)))),
+		Td(Class("td-tag mono"), gomponents.Text(firstTagOrNull(k))),
+		Td(Class("td-tcode mono"), gomponents.Text(firstTCodeOrNull(k))),
+		Td(Class("td-date tabular"),
+			gomponents.If(!k.Modified.IsZero(), Span(gomponents.Text(k.Modified.Format("2006-01-02"))))),
 	)
-	return Tr(nodes...)
+	return Tr(attrs...)
 }
 
-// moduleSAPLabel : libellé module, tiret absent si non dérivable.
+// moduleSAPLabel : libellé module, tiret si non dérivable.
 func moduleSAPLabel(k kb.KB) string {
-	if m := moduleSAP(k.Tags); m != "" {
+	if m := moduleKB(k); m != "" {
 		return m
 	}
 	return "—"
@@ -123,7 +93,7 @@ func firstTagOrNull(k kb.KB) string {
 	return "—"
 }
 
-// firstTCodeOrNull : premier T-code dérivé, « — » si aucun.
+// firstTCodeOrNull : premier T-code, « — » si aucun.
 func firstTCodeOrNull(k kb.KB) string {
 	if codes := kBTcodes(k); len(codes) > 0 {
 		return codes[0]

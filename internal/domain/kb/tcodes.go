@@ -1,6 +1,9 @@
 package kb
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+)
 
 // tCodePattern : transaction SAP — 2 à 4 lettres suivi de 2 chiffres et
 // d'une lettre variante optionnelle (ME22N, MM02, FB60, VA01N), référencée
@@ -49,8 +52,24 @@ func isAlnum(b byte) bool {
 	return b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
 }
 
-// KBTCodes retourne les T-codes dérivés d'une KB : les sections cousues
-// Notes + Résolution (l'Erreur est une trace brute, jamais liée).
+// KBTCodes retourne les T-codes d'une KB : les codes explicitement saisis
+// d'abord, puis ceux extraits des sections Notes + Résolution (l'Erreur est
+// une trace brute, jamais liée), dédupliqués et bornés à 3.
 func KBTCodes(k KB) []string {
-	return ExtractTCodes(k.Notes + "\n" + k.Resolution)
+	codes := make([]string, 0, 3)
+	seen := map[string]bool{}
+	add := func(code string) {
+		if seen[code] || len(codes) == 3 {
+			return
+		}
+		seen[code] = true
+		codes = append(codes, code)
+	}
+	for _, code := range k.TCodes {
+		add(strings.ToUpper(code))
+	}
+	for _, code := range ExtractTCodes(k.Notes + "\n" + k.Resolution) {
+		add(code)
+	}
+	return codes
 }

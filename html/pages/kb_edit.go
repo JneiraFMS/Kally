@@ -1,54 +1,62 @@
 package pages
 
 import (
-	"grz/html/elements"
-	kb "grz/internal/domain/kb"
 	"strings"
+
+	kb "grz/internal/domain/kb"
 
 	"maragu.dev/gomponents"
 )
 
-// PageKBEdit affiche le formulaire de modification d'une KB, pré-rempli.
+// PageKBEdit affiche l'éditeur unifié pré-rempli pour une fiche existante.
 func PageKBEdit(currentPath string, k kb.KB) gomponents.Node {
 	return PageKBEditWith(currentPath, k.ID, FormulaireKB{Valeurs: kbValues(k)})
 }
 
-// PageKBEditWith affiche le formulaire de modification en conservant les
+// PageKBEditWith affiche l'éditeur de modification en conservant les
 // valeurs saisies et le message de validation (flux sans JavaScript).
 func PageKBEditWith(currentPath, id string, form FormulaireKB) gomponents.Node {
-	return kbFormPage(currentPath, "Modifier "+id, "/kb/edit",
-		kbEditFieldsFor(id, form.Valeurs), form.Message)
-}
-
-// kbEditFields construit les champs pré-remplis du formulaire d'édition,
-// avec la même configuration que la création.
-func kbEditFields(k kb.KB) []elements.ChampFormulaire {
-	return withValues(kbEditFieldsFor(k.ID, nil), kbValues(k))
-}
-
-// kbEditFieldsFor décrit le formulaire d'édition : la liste dérive de celle
-// de la création pour que toute option (rows, mono, images collées) reste
-// identique entre les deux formulaires. Seule la lecture de l'identifiant
-// change (champ verrouillé), les autres valeurs partent des valeurs fournies.
-func kbEditFieldsFor(id string, valeurs map[string]string) []elements.ChampFormulaire {
-	champs := withValues(kbFormFields, valeurs)
-	for i := range champs {
-		if champs[i].Nom != "id" {
-			continue
-		}
-		champs[i].Valeur = id
-		champs[i].Label = "Identifiant de la KB :"
-		champs[i].LectureSeule = true
+	valeurs := map[string]string{}
+	for k, v := range form.Valeurs {
+		valeurs[k] = v
 	}
-	return champs
+	valeurs["id"] = id
+	fallback := "incident"
+	if valeurs["mode"] == "" {
+		if strings.TrimSpace(valeurs["titre"]) != "" && strings.TrimSpace(valeurs["erreur"]) == "" && strings.TrimSpace(valeurs["resolution"]) == "" {
+			fallback = "note"
+		}
+	} else {
+		fallback = valeurs["mode"]
+	}
+	return editorPage(currentPath, "Modifier "+id, "/kb/edit", "Enregistrer les modifications",
+		FormulaireKB{Valeurs: valeurs, Message: form.Message}, true, fallback)
 }
 
 // kbValues regroupe les valeurs éditables d'une KB, indexées par name.
 func kbValues(k kb.KB) map[string]string {
+	module := kb.NormalizeModule(k.Module)
+	if module == "" {
+		module = strings.TrimPrefix(moduleSAP(k.Tags), "SAP ")
+	}
 	return map[string]string{
+		"id":         k.ID,
 		"erreur":     k.Erreur,
 		"notes":      k.Notes,
 		"resolution": k.Resolution,
 		"tags":       strings.Join(k.Tags, " "),
+		"titre":      k.Titre,
+		"module":     module,
+		"tcodes":     strings.Join(k.TCodes, ", "),
+		"link":       k.Link,
+		"mode":       modeForKB(k),
 	}
+}
+
+// modeForKB choisit le mode initial de l'éditeur pour une fiche existante.
+func modeForKB(k kb.KB) string {
+	if strings.TrimSpace(k.Titre) != "" && strings.TrimSpace(k.Erreur) == "" && strings.TrimSpace(k.Resolution) == "" {
+		return "note"
+	}
+	return "incident"
 }

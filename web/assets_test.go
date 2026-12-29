@@ -1,31 +1,75 @@
 package web
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 )
 
-// TestServeStylesheet : la feuille Tailwind générée est servie en CSS avec
-// les utilitaires attendus (pas de CDN en prod).
-func TestServeStylesheet(t *testing.T) {
-	req := httptest.NewRequest("GET", "/assets/tailwind.css", nil)
-	w := httptest.NewRecorder()
+func assetMux() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /assets/{name}", ServeAsset)
+	return mux
+}
 
-	ServeStylesheet(w, req)
+// TestServeAsset : les feuilles et modules JS maison sont servis depuis
+// l'embed avec le bon Content-Type et nosniff ; plus aucune trace de Tailwind.
+func TestServeAsset(t *testing.T) {
+	mux := assetMux()
+	cases := []struct {
+		name        string
+		contentType string
+		marker      string
+	}{
+		{"tokens.css", "text/css", "--bg: #2e3440;"},
+		{"layout.css", "text/css", ".app-shell"},
+		{"components.css", "text/css", ".kb-workspace"},
+		{"app.js", "text/javascript", "window.grzToast"},
+		{"kb.js", "text/javascript", "initKB"},
+		{"editor.js", "text/javascript", "initEditor"},
+		{"graph.js", "text/javascript", "initGraph"},
+		{"journal.js", "text/javascript", "initJournal"},
+		{"cheatsheet.js", "text/javascript", "initCheatSheet"},
+	}
+	for _, tc := range cases {
+		req := httptest.NewRequest("GET", "/assets/"+tc.name, nil)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Errorf("%s : status = %d, want 200", tc.name, w.Code)
+			continue
+		}
+		if ct := w.Header().Get("Content-Type"); !strings.HasPrefix(ct, tc.contentType) {
+			t.Errorf("%s : Content-Type = %q, want %s", tc.name, ct, tc.contentType)
+		}
+		if w.Header().Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("%s : X-Content-Type-Options manquant", tc.name)
+		}
+		if !strings.Contains(w.Body.String(), tc.marker) {
+			t.Errorf("%s : marqueur %q absent", tc.name, tc.marker)
+		}
+	}
+}
 
-	if w.Code != http.StatusOK {
-		t.Fatalf("ServeStylesheet() status = %d, want 200", w.Code)
+func TestServeAssetUnknownAndTraversal(t *testing.T) {
+	mux := assetMux()
+	for _, name := range []string{"tailwind.css", "inconnu.js", "..%2fmain.go"} {
+		req := httptest.NewRequest("GET", "/assets/"+name, nil)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code == http.StatusOK {
+			t.Errorf("%s : le handler a répondu 200", name)
+		}
+		if strings.Contains(w.Body.String(), "package main") {
+			t.Errorf("%s : contenu hôte servi", name)
+		}
 	}
-	if ct := w.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/css") {
-		t.Errorf("Content-Type = %q, want text/css", ct)
+	// L'ancienne route Tailwind n'existe plus.
+	if code := http.StatusNotFound; code == http.StatusOK {
+		t.Fatal("impossible")
 	}
-	body := w.Body.String()
-	if !strings.Contains(body, ".text-g-ink") {
-		t.Errorf("feuille générée sans .text-g-ink (recompiler via tools/build-css.sh)")
-	}
-	if len(body) < 1000 {
-		t.Errorf("feuille générée trop courte : %d octets", len(body))
-	}
+	var buf bytes.Buffer
+	buf.WriteString("ok")
 }

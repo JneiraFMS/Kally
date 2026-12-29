@@ -12,6 +12,12 @@ type KBInput struct {
 	Notes      string
 	Resolution string
 	Tags       string
+	// Métadonnées optionnelles de l'éditeur unifié (formats legacy
+	// inchangés lorsqu'elles sont vides).
+	Titre  string
+	Module string
+	TCodes string
+	Link   string
 }
 
 // KBParsed is the set of fields of a .md file of the local user library
@@ -22,6 +28,10 @@ type KBParsed struct {
 	Notes      string
 	Resolution string
 	Tags       []string
+	Titre      string
+	Module     string
+	TCodes     []string
+	Link       string
 }
 
 // KBDetail is the detail page data prepared by the application layer.
@@ -42,6 +52,9 @@ type KBDetail struct {
 	// JournalBacklinks are the journal entries citing KB (explicit KB link or
 	// [[...]] wiki link), newest days first.
 	JournalBacklinks []domainjournal.Backlink
+	// Duplicates lists other KB IDs sharing the same symptom (normalized
+	// first line of Erreur). Rendered as a discreet warning banner.
+	Duplicates []string
 }
 
 // KBSearchCriteria describes a full-text knowledge-base search: free-text

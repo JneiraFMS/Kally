@@ -73,6 +73,7 @@ func (s *KBService) Detail(ctx context.Context, id string) (dto.KBDetail, error)
 		Neighbors:        domainkb.Neighbors(items, id),
 		KnownIDs:         domainkb.IDs(items),
 		JournalBacklinks: domainjournal.Backlinks(entries, id),
+		Duplicates:       domainkb.Duplicates(items, id),
 	}, nil
 }
 
@@ -150,11 +151,19 @@ func (s *KBService) SerializeLocal(input dto.KBInput) (string, error) {
 // detail card; the ID is provided by the file name.
 func (s *KBService) ParseLocal(raw string) (dto.KBParsed, error) {
 	item := kbfile.Parse("", raw)
+	tcodes := item.TCodes
+	if len(tcodes) == 0 {
+		tcodes = domainkb.KBTCodes(item)
+	}
 	return dto.KBParsed{
 		Erreur:     item.Erreur,
 		Notes:      item.Notes,
 		Resolution: item.Resolution,
 		Tags:       item.Tags,
+		Titre:      item.Titre,
+		Module:     item.Module,
+		TCodes:     tcodes,
+		Link:       item.Link,
 	}, nil
 }
 
@@ -175,6 +184,10 @@ func toDomain(input dto.KBInput) (domainkb.KB, error) {
 	if err != nil {
 		return domainkb.KB{}, err
 	}
+	item.Titre = strings.TrimSpace(input.Titre)
+	item.Module = domainkb.NormalizeModule(input.Module)
+	item.TCodes = domainkb.NormalizeTCodes(input.TCodes)
+	item.Link = strings.TrimSpace(input.Link)
 	return item, nil
 }
 

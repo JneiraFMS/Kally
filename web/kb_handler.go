@@ -28,16 +28,50 @@ func NewKBHandler(app inbound.KBApplication) *KBHandler {
 	return &KBHandler{app: app}
 }
 
-// Home displays the knowledge-base cards, filtered by the ?tag= values
-// (AND when several tags are provided, like a Logseq query).
+// Home displays the knowledge-base workspace, filtered by the ?tag= values
+// (AND when several tags are provided, like a Logseq query) or ?sans_tag=1
+// (untagged sheets). The split reader gets the first sheet's detail
+// pre-rendered; kb.js swaps it on selection/views.
 func (h *KBHandler) Home(w http.ResponseWriter, r *http.Request) {
 	tags := domainkb.NormalizeTagFilter(r.URL.Query()["tag"])
+	untagged := r.URL.Query().Get("sans_tag") == "1"
 	items, err := h.app.List(r.Context(), tags...)
 	if err != nil {
 		writeInternalError(w, err)
 		return
 	}
-	renderNode(w, pages.PageAccueil(r.URL.Path, items, tags...))
+	opts := pages.HomeOptions{FilterTags: tags, Untagged: untagged}
+	if untagged {
+		filtered := make([]domainkb.KB, 0, len(items))
+		for _, item := range items {
+			if len(item.Tags) == 0 {
+				filtered = append(filtered, item)
+			}
+		}
+		items = filtered
+	}
+	if len(items) > 0 {
+		if detail, detailErr := h.app.Detail(r.Context(), items[0].ID); detailErr == nil {
+			opts.InitialDetail = &detail
+		}
+	}
+	renderNode(w, pages.PageAccueilWith(r.URL.Path, items, opts))
+}
+
+// ShowCheatSheet displays the dedicated SAP cheat sheet view structured
+// from the SAP-CHEAT-SHEET KB content. A missing KB renders an explicit
+// empty state instead of failing.
+func (h *KBHandler) ShowCheatSheet(w http.ResponseWriter, r *http.Request) {
+	item, err := h.app.Get(r.Context(), "SAP-CHEAT-SHEET")
+	if err != nil {
+		if errors.Is(err, domainkb.ErrNotFound) {
+			renderNode(w, pages.PageCheatSheet(r.URL.Path, "", false))
+			return
+		}
+		writeInternalError(w, err)
+		return
+	}
+	renderNode(w, pages.PageCheatSheet(r.URL.Path, item.Notes, true))
 }
 
 // List redirects old list URLs to the home page, keeping the multi-tag filter.
@@ -180,8 +214,8 @@ func (h *KBHandler) renderFormError(w http.ResponseWriter, r *http.Request, stat
 // formValues collecte les valeurs saisies, indexées par name, pour
 // ré-afficher le formulaire sans perdre la saisie.
 func formValues(r *http.Request) map[string]string {
-	valeurs := make(map[string]string, 5)
-	for _, nom := range []string{"id", "erreur", "notes", "resolution", "tags"} {
+	valeurs := make(map[string]string, 11)
+	for _, nom := range []string{"id", "erreur", "notes", "resolution", "tags", "titre", "module", "tcodes", "link", "mode", "content"} {
 		valeurs[nom] = r.FormValue(nom)
 	}
 	return valeurs
@@ -218,7 +252,7 @@ func (h *KBHandler) Delete(w http.ResponseWriter, r *http.Request) {
 
 // errorMessage builds a neutral HTML message; gomponents escapes its text.
 func errorMessage(text string) gomponents.Node {
-	return Span(Class("text-g-negative-text font-semibold"), gomponents.Text(text))
+	return Span(Class("form-error"), gomponents.Text(text))
 }
 
 // validationMessage identifies the field that failed domain validation.
@@ -244,10 +278,10 @@ func focusFieldScript(fieldID string) string {
 
 // duplicateMessage warns that a knowledge base already exists and links to edit.
 func duplicateMessage(id string) gomponents.Node {
-	return Span(Class("text-g-negative-text font-semibold"),
+	return Span(Class("form-error"),
 		gomponents.Text("La KB "+id+" existe déjà. "),
 		A(Href("/kb/edit?id="+url.QueryEscape(id)),
-			Class("text-g-accent-text underline"),
+			Class("reset-link"),
 			gomponents.Text("Modifier cette KB ?"),
 		),
 	)
@@ -327,12 +361,19 @@ func writeMessage(w http.ResponseWriter, status int, node gomponents.Node) {
 }
 
 func inputFromRequest(r *http.Request) dto.KBInput {
+	// En mode Note libre, le titre tient lieu de première ligne : s'il est
+	// fourni sans Erreur, il est conservé dans Titre (métadonnée optionnelle)
+	// et les sections Incident restent vides si absentes.
 	return dto.KBInput{
 		ID:         r.FormValue("id"),
 		Erreur:     r.FormValue("erreur"),
 		Notes:      r.FormValue("notes"),
 		Resolution: r.FormValue("resolution"),
 		Tags:       r.FormValue("tags"),
+		Titre:      r.FormValue("titre"),
+		Module:     r.FormValue("module"),
+		TCodes:     r.FormValue("tcodes"),
+		Link:       r.FormValue("link"),
 	}
 }
 

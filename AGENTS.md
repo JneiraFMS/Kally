@@ -111,7 +111,7 @@ internal/application/dto                     # application input/output models
 internal/application/ports/{inbound,outbound} # application contracts
 internal/adapters/outbound/persistence       # Markdown + media file repositories
 web                                          # inbound HTTP adapters (kb_handler, journal_handler, media_handler, kb_local_handler)
-html/pages                                   # HTML presentation adapter (incl. image_paste.go / local_kb.go scripts)
+html/pages                                   # HTML presentation adapter (pages gomponents ; scripts JS dans web/assets/)
 main.go                                      # dependency composition root
 ```
 
@@ -327,9 +327,9 @@ compte utilisateur : l'isolation vient du poste/navigateur, pas du serveur.
   goldmark partagée, IDs partagés fournis par `LocalKnownIDs` ;
   `pages.RenderMarkdownHTML` — l'Erreur n'emprunte jamais ce pipeline :
   trace brute rendue en mono côté client).
-- **Script client** `html/pages/local_kb.go` (`grz-local`, injecté dans la
-  barre locale de l'accueil et sous les formulaires de création — jamais
-  dans le journal ni à l'édition partagée) : connexion du dossier
+- **Script client** `web/assets/app.js` (`initLocalLibrary`, ancré sur
+  `data-local-block`/`data-local-connect`/`data-local-save` — voir section 27
+  pour l'architecture front actuelle) : connexion du dossier
   (`showDirectoryPicker`, handle `readwrite` persisté dans IndexedDB
   `grz-local-kb`, `queryPermission` à chaque session — reconnexion
   explicite par clic, jamais silencieuse), index des `<id>.md` (hors
@@ -379,7 +379,7 @@ compte utilisateur : l'isolation vient du poste/navigateur, pas du serveur.
 
 ### Recherche fuzzy partagée (`data-fuzzy`)
 
-Le filtre instantané est 100 % client (`html/pages/home_search.go`) : le
+Le filtre instantané est 100 % client (`web/assets/kb.js` + `journal.js`) : le
 serveur rend déjà tout ce qui est filtrable, chaque élément porte une clé
 `data-search` minuscule, le scoreur (`fnFuzzyScore`) matche une
 sous-séquence (bonus lettres consécutives et débuts de mot) et le
@@ -446,12 +446,12 @@ trace brute, sans image.
   stockage dans `data/media/` (couvert par `.gitignore` via `data/`),
   écriture atomique (fichier temporaire puis `rename`), déduplication par
   nom.
-- `html/pages/image_paste.go` : script inclus **uniquement** dans les pages
-  de formulaire. Il insère un marqueur pendant l'envoi, le remplace par
-  `![image](/media/<hash>.<ext>)`, désactive les boutons pendant l'upload
-  et retire le marqueur en cas d'échec. Le surlignage de dépôt utilise un
-  `outline` inline (`var(--g-sep)`) : aucune classe Tailwind nouvelle, donc
-  pas de régénération CSS.
+- `web/assets/app.js` (`initImagePaste`) : collage/glisser-déposer actif sur
+  les textareas `[data-image-paste]`. Le script insère un marqueur pendant
+  l'envoi, le remplace par `![image](/media/<hash>.<ext>)`, désactive les
+  boutons pendant l'upload et retire le marqueur en cas d'échec (erreurs via
+  toast, jamais `window.alert`). Le surlignage de dépôt utilise la classe
+  `.is-dragover` (outline `var(--frost)` dans `components.css`).
 - Rendu : goldmark rend déjà `![alt](url)` ; la règle inline `.md img`
   (`layout.go`) borne la largeur à la fiche. Les images orphelines ne sont
   pas supprimées quand une KB disparaît (hors périmètre).
@@ -1147,258 +1147,202 @@ Rules for any agent session or human developer testing the server locally:
 
 ---
 
-## 27. Local CSS Generation (Tailwind, No CDN)
+## 27. Front-end : design system Nord, CSS moderne & ES modules (sans Tailwind)
 
-The styles come from a **locally generated** stylesheet, embedded in the
-binary via `go:embed` (`web/assets.go`, served at `GET /assets/tailwind.css`).
-There is no Tailwind CDN or Node toolchain.
+L'interface Nodus est rendue côté serveur en HTML sémantique (gomponents)
+et stylée par des feuilles CSS écrites à la main, complétées par des modules
+JavaScript vanilla (ES modules). **Aucun framework CSS/JS, aucun CDN, aucune
+classe utilitaire Tailwind, aucun htmx.** Les seules dépendances réseau sont
+les polices, et elles sont self-hosted.
 
-- Source of truth for colors: `html/pages/palette.go` (**Nord** Dark /
-  Nord Light — Polar Night canvas `#2e3440` / surfaces `#3b4252` / élevées
-  `#434c5e` / Frost accent `#81a1c1` avec encre sombre `#2e3440` ; en clair
-  Snow Storm `#eceff4`, surfaces `#f8f9fc` / `#e5e9f0`, accents Frost
-  assombris pour tenir AA). 29 tokens `g-*` (`g-warning` ajouté), dont les
-  trois familles Chroma `g-syn-number`, `g-syn-fn`, `g-syn-type`. Every
-  text/background pair is validated at 4.5:1 by
-  `html/pages/contrast_test.go`.
-  `tailwind.config.js` mirrors them — tests (`html/pages/palette_test.go`)
-  fail if the two drift apart.
-- **Composants du design system** (CSS inline dans `layout.go`, variables
-  CSS `--g-*` uniquement, aucune couleur hex en dur) : `.nord-surface`,
-  `.nord-btn-primary` (fond `g-accent`, texte `g-ink`), `.nord-btn-secondary`
-  (surface `g-block` bordée), `.nord-btn-danger`, `.nord-input` (surface
-  `g-widget`, focus cyan), `.kb-card` (carte bordée, hover ombre/translation),
-  `#kb-drawer*`. Les pages et les clones JS (`local_kb.go`) utilisent ces
-  classes plutôt que de réécrire les styles ad hoc ; rayons, easing et ombres
-  sont des variables statiques (`--radius-sm/md/lg`, `--ease-settle`,
-  `--shadow-card-hover`, `--shadow-drawer`). La feuille inline est chargée
-  APRÈS Tailwind : une classe composant écrase les utilitaires de même
-  spécificité (`.kb-card.hidden` neutralise bien la classe `hidden`).
-  Le survol d'un bouton primaire (et du CTA navbar) conserve le fond
-  `g-accent` : basculer sur `g-cyan` ferait tomber le texte `g-ink` à
-  2.05:1 en thème clair. `.nord-input.nord-select.w-full { width: 100%; }`
-  rétablit explicitement la pleine largeur des sélecteurs de recherche
-  (classe `w-full`), tandis que `.nord-input.nord-select` seul reste en
-  `width: auto` (sélecteurs compacts : tri d'accueil, composeur journal).
-  Le bouton d'effacement natif WebKit des champs `type="search"` est masqué
-  (`.nord-search::-webkit-search-cancel-button` /
-  `::-webkit-search-decoration`) pour ne pas doubler le « × » custom de la
-  command palette.
-- **Journal de la migration Nord** : `docs/plan-nord.md` (fait / reste à
-  faire, backlog B documenté hors périmètre A).
-- Source of truth for typography: Plus Jakarta Sans (body) and JetBrains
-  Mono (IDs `KB…`/`INC…`, SAP T-codes, tabular counters), variable fonts
-  self-hosted in `web/assets/fonts/*.woff2` (`go:embed`, served at
-  `GET /assets/fonts/{name}`, immutable cache). `@font-face` rules and the
-  body font stack live in `layout.go`; `tailwind.config.js` maps
-  `font-sans` / `font-mono` to the same families.
-- Utility classes live inside Go source strings (`html/**`, `web/**`,
-  `main.go`), scanned by the content globs in `tailwind.config.js`.
-- **Any change adding or renaming a utility class in Go requires
-  regenerating the stylesheet:**
+### Fichiers sources (embarqués via `go:embed`, servis par `web/assets.go`)
 
-  ```bash
-  ./tools/build-css.sh          # one-shot generation (CLI standalone, pinned) — Linux
-  ./tools/build-css.sh --watch  # watch mode during development
-  ```
+```text
+web/assets/tokens.css      # variables Nord, reset, typographie, focus, scrollbar, reduced-motion, @font-face
+web/assets/layout.css      # app shell (sidebar 240px, topbar 56px), tiroir mobile, tiroir KB, modales, palette, toasts
+web/assets/components.css  # boutons, champs, segmentés, vues KB, lecteur, éditeur, journal, graphe, aide-mémoire, .md, Chroma
+web/assets/app.js          # entrée ES module : thème, sidebar mobile, palette ⌘K, toasts, copie, confirmation inline, collage images, FSA local
+web/assets/kb.js           # filtres multi-critères, tri, Split/Grille/Tableau, lecteur /kb/panel, tiroir
+web/assets/editor.js       # éditeur unifié Incident/Note, onglets Édition/Aperçu, rendu Markdown serveur
+web/assets/graph.js        # graphe SVG : couches, recherche, pan/zoom, voisinage, inspecteur
+web/assets/journal.js      # composeur (type segmenté, sélecteur multi-KB), filtres d'historique
+web/assets/cheatsheet.js   # aide-mémoire SAP : onglets catégories + recherche instantanée
+web/assets/fonts/*.woff2   # Manrope (titres/marque), Plus Jakarta Sans (UI), JetBrains Mono (IDs/erreurs/tabular)
+```
 
-  ```powershell
-  powershell -File tools/build-css.ps1   # same contract — Windows
-  $env:CSS_WATCH = "1"; ...              # watch mode (PowerShell)
-  ```
+Routes servies par `main.go` :
 
-  The script caches the `tailwindcss` standalone CLI (no Node) in
-  `$HOME/.cache/grz` and writes the minified output to
-  `web/static/tailwind.css`, which is committed with the binary-side embed.
-- Page-level styles (body, `.md` markdown sections, SVG graph) remain
-  **inline** in `layout.go` / `kb_graph.go`, consuming `var(--g-*)` —
-  do not hard-code hex colors in CSS strings; change the values in
-  `palette.go` instead.
+- `GET /assets/{name}` → `web.ServeAsset` (CSS/JS embarqués, `nosniff`, `no-cache`).
+- `GET /assets/fonts/{name}` → `web.ServeFont` (polices embarquées, cache immuable).
+- `GET /api/sidebar` → `web.SidebarHandler.Data` : compteurs navigation, raccourcis
+  de tags (`cc_flow`, `sxmb`, …, `Sans tag`), fiches pour la palette ⌘K
+  (titre, complétude, réponse à copier).
+- `GET /cheatsheet` → `KBHandler.ShowCheatSheet` : vue Aide-mémoire SAP
+  structurée depuis les notes de la KB `SAP-CHEAT-SHEET` (`html/pages/cheatsheet.go`,
+  `ParseCheatSheet` + `PageCheatSheet`). Sans fiche source : état vide explicite.
+- `GET /?sans_tag=1` → filtre serveur « Sans tag » (en plus de `?tag=` AND).
 
-### Theming & Palette (Nord)
+### Tokens Nord (`tokens.css` — source de vérité unique)
 
-- Colors are **CSS variables** (`--g-*`), generated in the inline `<style>`
-  by `layout.go` (`themeCSSRules`): `:root` = Nord Dark (default),
-  `[data-theme="light"]` = Nord Light. `palette.go` holds both maps
-  (`paletteDark`, `paletteLight`) — same 29-token set, tests fail on drift
-  (`TestThemePalettes`, `TestLayoutThemeVarRules`).
-- **Palette sémantique** : `:root` (Nord Dark) et `[data-theme="light"]`
-  (Nord Light) déclarent les 12 variables `--color-*` (`background`,
-  `surface`, `surface-elevated`, `text-primary`, `text-secondary`, `border`,
-  `primary`, `primary-hover`, `success`, `warning`, `danger`, `info`) en
-  plus des alias `--g-*` (mapping dans `palette.go`, `semanticAliasFor`).
-  Les composants consomment `--g-*` ; les `--color-*` exposent la sémantique
-  du thème (utile pour les nouveaux styles ou intégrations).
-- Tailwind tokens in `tailwind.config.js` reference `var(--g-*)`; the theme
-  is switched at runtime via `<html data-theme="light|dark">` set by the
-  **anti-FOUC init script** (place it BEFORE the stylesheet link) and the
-  navbar toggle (`#theme-toggle`, carré bordé `w-9 h-9`, persisté dans
-  localStorage `grz-theme`). Default follows `prefers-color-scheme`.
-  `#theme-toggle` ne déclare ni `background` ni `border` (les utilitaires
-  portent le style). La navbar est éditoriale : marque « Nodus » sans
-  sous-titre, item actif résolu par `isNavActive` (`/journal` couvre ses
-  sous-routes, `/kb/graph` reste exact, `/` couvre l'accueil et les routes
-  KB `/kb/detail`, `/kb/search`, `/kb/new`, `/kb/edit` sauf le graphe),
-  souligné `after:bg-g-cyan`, CTA primaire `g-accent`
-  avec « + » `aria-hidden`.
-- SVG colors must go through **CSS classes** (`kg-edge`, `kg-dot`,
-  `kg-label` set in the SVG stylesheet, colors `var(--g-*)`) — presentation
-  attributes cannot use `var()`.
-- Markdown code highlighting: goldmark-highlighting + Chroma in **classes
-  mode** (`chromahtml.WithClasses(true)`, prefix `chroma-`) — never inline
-  colors. Token-family colors live in the inline stylesheet (`.chroma-*`)
-  and MUST use the `g-syn-*` tokens (`g-syn-keyword`, `g-syn-string`,
-  `g-syn-comment`, `g-syn-error`, `g-syn-number`, `g-syn-fn`,
-  `g-syn-type`) or `g-hi` — never `g-cyan`, `g-positive`, `g-text` or
-  `g-negative-text`, which do not reach 4.5:1 on `g-code`.
-  Extended families (kd/kt/fm/mb/…): update the rules in `layout.go` when a
-  new lexer family shows up unstyled.
+- `:root` = **Polar Night** sombre par défaut (`--bg`, `--surface`,
+  `--surface-alt`, `--hover`, `--border`, `--border-subtle`, `--text-hi`,
+  `--text`, `--muted`, `--accent`, `--accent-hover`, `--accent-soft`,
+  `--accent-text`, `--frost`, `--on-accent`, `--code-bg`, `--code-text`,
+  `--success`, `--warning`, `--danger`, `--danger-text`, `--success-soft`,
+  `--warning-soft`, `--danger-soft`, `--radius-*`, `--sidebar-w: 240px`,
+  `--topbar-h: 56px`, `--shadow-overlay`, `--ease-settle`).
+- `[data-theme="light"]` = **Snow Storm** clair (mêmes clés, accents Frost
+  assombris pour tenir AA). `--danger-text` est l'unique ajout au contrat
+  initial : en sombre, `#e2868f` sur `--surface` ne tenait que 4.30:1 ;
+  `--danger-text: #efa9b0` garantit >= 4.5:1 sur les surfaces ET `--code-bg`.
+- `html/pages/palette.go` est le miroir Go de `tokens.css` ;
+  `TestTokensCSSMatchesPalette` échoue à la moindre dérive.
+  `TestTokensContrastAA` vérifie 4.5:1 pour chaque paire texte/fond employée
+  dans les deux thèmes (y compris coloration Chroma sur `--code-bg`).
+- **Aucune couleur hexadécimale en dur** hors `tokens.css` : les composants,
+  SVG et états consomment `var(--*)`. `--danger`/`--success`/`--warning`
+  restent décoratifs (bordures, fills) ; les textes utilisent `--danger-text`,
+  `--text*`, `--accent-text`, `--success`, `--warning`, `--muted`.
+- Thème appliqué sans FOUC : script inline `grz-theme-init` dans `<head>`
+  AVANT les `<link rel="stylesheet">` (`localStorage grz-theme`, sinon
+  `prefers-color-scheme`), bascule par `[data-theme-toggle]` dans
+  `app.js` (sidebar : bouton unique « Snow Storm (Clair) / Polar Night
+  (Sombre) » ; icônes seules sur mobile). Le libellé est synchronisé par
+  `syncThemeControls` (`data-theme-name` / `data-theme-mode`).
 
-### Text Colors & Contrast (WCAG AA)
+### App Shell (`layout.go` + `layout.css`)
 
-- Every text/background pair used by the UI MUST reach **4.5:1**
-  (`html/pages/contrast_test.go`, `TestPaletteContrast`, both themes).
-- Use `g-text` for body copy, excerpts, labels, placeholders, tags,
-  secondary actions and empty-state mentions. `g-muted` / `g-subdue` are
-  decorative only and MUST NOT be used as a text color.
-- `g-accent` and `g-negative` are decorative tokens (SVG, borders, halos,
-  fills). Any **text** using those hues MUST use `g-accent-text` /
-  `g-negative-text`, which are tuned per theme for contrast.
-- `g-ink` is reserved for text placed on `g-accent` (primary buttons).
-- Read-only form fields use la surface élevée `g-block` + `g-text` +
-  `cursor-not-allowed` ; les champs éditables portent `.nord-input`
-  (surface `g-widget` définie par la CSS, focus cyan).
-- **Nested surfaces use their own token.** `g-widget` is the card surface;
-  never reuse it as the background of an element *inside* a card (that made
-  `<code>`/`<pre>` invisible). Code surfaces use `g-code` plus a
-  `1px solid var(--g-border)` outline; code text is `g-hi` (`g-text` falls
-  under 4.5:1 on `g-code`). `html/pages/contrast_test.go`
-  (`TestCodeSurfaceDistinctFromWidget`) guards against the regression.
-  Le code inline porte un liseré discret `color-mix(var(--g-border), 55%)` ;
-  les tableaux markdown utilisent un filet bas `border-bottom` uniquement.
+- Grille `.app-shell` : sidebar `240px` + main `minmax(0, 1fr)`. Sidebar
+  sticky en desktop, tiroir coulissant sous `1024px` (`#sidebar-toggle`,
+  overlay, `aria-expanded`, fermeture Échap, `inert` hors écran).
+- Sidebar : marque Nodus (SVG `currentColor` + losange accent), déclencheur
+  `Rechercher… ⌘K`, navigation (`Fiches KB` compteur, `Graphe`, `Journal`
+  compteur, `Aide-mémoire SAP`, `aria-current="page"`), raccourcis de tags
+  (`#sidebar-tags` rempli depuis `/api/sidebar`, compteurs mono tabular),
+  `Dossier local` (FSA, `data-local-block`), bascule de thème en pied.
+- Topbar unique sticky `56px` : bouton menu mobile, fil d'Ariane
+  `Nodus / <Vue> / <Sous-écran éventuel> / <Tag éventuel>`, icônes
+  recherche/thème sur mobile, **un seul** CTA primaire `+ Nouvelle fiche`
+  (`/kb/new`) — jamais dupliqué sidebar/en-tête.
+- Tiroir KB global (`#kb-drawer`, `role="dialog"`, `aria-modal`, fermeture
+  Échap/overlay/bouton, focus restitué), palette ⌘K (`#command-palette`,
+  `role="dialog"`, pilotage ↑/↓/Entrée/Échap, raccourcis Ctrl/⌘+K et `/`),
+  région toasts `#grz-toasts` (`role="status"`, `aria-live="polite"`).
+- `html/pages/icons.go` centralise les SVG décoratifs (`aria-hidden`).
 
-### Form Errors: htmx Swap vs Native Fallback
+### Vues & comportements
 
-htmx does **not** swap the target of a `4xx`/`5xx` response. Therefore:
+- **Fiches KB (`/`)** : `PageAccueilWith` rend la barre d'outils (filtre live
+  `#kb-filter`, contrôle segmenté d'état `data-status-filter` Toutes /
+  Complètes / À compléter avec compteurs, tri `#kb-sort`, bascule
+  Split/Grille/Tableau `data-view-target`), la ligne de résultats
+  (`#kb-count`, note de filtre, `Réinitialiser`, `Recherche avancée`) puis
+  `#kb-workspace[data-kb-view="split|grid|table"]` :
+  - Split (défaut) : liste `#kb-list` (fiches `.kb-item`, `data-kb-open`,
+    `data-search`, `data-status`, `data-sort-*`) + lecteur `#kb-reader-host`
+    pré-rempli côté serveur pour la 1re fiche (fragment `PageKBDetailPanel`).
+    `kb.js` recharge `/kb/panel?id=…` au clic sans rechargement et intercepte
+    les wikilinks du lecteur.
+  - Grille `#kb-grid` (cartes `.kb-card`, un seul niveau de surface, pied à
+    filet, métadonnées texte nu) et Tableau `#kb-table` (en-têtes triables
+    `data-sort-column`, lignes 44px, scroll horizontal interne).
+  - Sur mobile (<1024px) et en Grille/Tableau desktop, le clic ouvre le
+    tiroir (`nodusDrawer.openId` → `/kb/panel`). Sans JS, chaque item reste
+    un lien natif `/kb/detail?id=…`.
+  - Complétude : `kb.IsComplete` = Erreur + Notes + Résolution non vides.
+    Doublons de symptôme : `kb.Duplicates` (clé = 1re ligne d'Erreur
+    normalisée) calculé par `KBService.Detail` (`dto.KBDetail.Duplicates`),
+    affiché en bandeau `--warning-soft` (`.kb-dup-warning`).
+  - Lecteur (`kbReaderPanel`, partagé page détail / split / tiroir) : barre
+    d'actions (ID, lien externe `k.Link` sinon ServiceNow, Wikilink
+    `[[ID]]` copiable, Graphe `/kb/graph?node=ID`, Modifier), titre H1 +
+    métadonnées en ligne (statut, module, tags, T-codes `/n` copiables,
+    date), alerte doublon, sections `Symptôme / message d'erreur`
+    (`--danger-soft`, `.kb-error-box`, Copier), `Notes & diagnostic`
+    (Markdown), `Résolution & modèle de réponse` (Copier la réponse ; vide →
+    `Compléter la fiche`), `Connexions & contexte` (liens sortants, fiches
+    entrantes, mentions du journal, KB liées), suppression discrète en pied
+    avec confirmation inline (`data-delete-trigger` / `-confirm` / `-cancel`).
+- **Éditeur unifié (`/kb/new`, `/kb/new/quick`, `/kb/edit`)** :
+  `editorPage` (kb_create.go) + `editor.js`. Bascule segmentée Incident SAP |
+  Note libre (`data-editor-mode`), onglets Édition | Aperçu
+  (`data-preview-target`, `#form-edit-pane` / `#form-preview-pane`), champs
+  Identifiant (unique, `readonly` en édition), Module, T-codes, Message
+  d'erreur (Incident) / Titre (Note), Tags, Lien externe, Notes (Markdown,
+  collage d'images `data-image-paste`), Résolution (Incident). Les champs du
+  mode masqué sont `hidden` + `disabled` (non soumis). Aperçu : Erreur en
+  `textContent` mono (jamais Markdown), Notes/Résolution rendues par
+  `POST /kb/local/render` (pipeline goldmark partagé). Validation : message
+  `#reponse-serveur`, champ `.field-error`, message sous champ
+  `[data-field-message-for]` synchronisé par `app.js`. Enregistrement local
+  FSA proposé **uniquement** à la création (`data-local-block`,
+  `#kb-local-save`, `data-local-save`), jamais sur `/kb/edit`.
+- **Métadonnées optionnelles KB** : `KB.Titre`, `KB.Module`, `KB.TCodes`,
+  `KB.Link` (zero ⇔ absents). `kbfile` les écrit en front matter seulement
+  si renseignées (`titre:`, `module:`, `tcodes:`, `link:`) — une fiche
+  historique garde exactement `tags: [...]`. `NormalizeModule`,
+  `NormalizeTCodes`, `KBTCodes` (explicites + extraits, bornés à 3) vivent
+  dans `internal/domain/kb`.
+- **Graphe (`/kb/graph`)** : SVG inline rendu serveur (`graphEdges` /
+  `graphNodes`, classes `.kg-*` stylées dans `components.css`) + `graph.js` :
+  couches `Tags` / `T-codes` / `Liens [[…]]`, recherche de nœud
+  (`#graph-search` + `#graph-suggestions`), zoom boutons/molette, pan
+  pointeur, surlignage des voisins (`.kg-dim` = `opacity: .2`, `.kg-hot`),
+  double-clic KB → fiche, tag → `/?tag=…`, T-code → `/kb/search?q=…`,
+  inspecteur 320px (`#graph-inspection` : compteurs, détail, action, voisins
+  cliquables), paramètre `?node=ID` pour focaliser un nœud.
+- **Journal (`/journal`)** : `journal.js` pilote le composeur (type segmenté
+  Note/Résolu/À suivre vers l'input caché `kind`, sélecteur multi-KB
+  déployable `data-kb-multiselect` avec recherche et cases `name="kb"`) et
+  les filtres d'historique (recherche `#journal-filter`, type
+  `data-journal-kind-filter`, compteur `#journal-count`). Le premier ID coché
+  est envoyé comme `kb` ; les suivants sont ajoutés en wikilinks `[[ID]]`
+  dans le contenu au submit. Timeline groupée par date française
+  (`.journal-day`, `data-journal-day`), suppression inline par jour.
+  Édition legacy/structurée et recherche plein texte conservées.
+- **Aide-mémoire SAP (`/cheatsheet`)** : `ParseCheatSheet` classe les
+  sections `## N.` de `SAP-CHEAT-SHEET` en 5 catégories (Transactions
+  essentielles, Achats PR/PO, Fournisseurs & Stocks, IDocs & Interfaces,
+  Jointures & Cas pratiques) ; tableaux `.cheat-table`, codes de la 1re
+  colonne copiables (`data-copy-code`), onglets + recherche instantanée
+  `cheatsheet.js`.
+- **Palette ⌘K** (`app.js`) : commandes statiques (Nouvelle fiche, Note
+  libre, Graphe, Journal, Aide-mémoire, Recherche avancée, vues Split /
+  Grille / Tableau via `window.nodusSetView`, bascule de thème) + fiches KB
+  depuis `/api/sidebar` (ouvrir `/kb/detail?id=…`, ou « Copier la réponse »
+  si Résolution non vide). Pilotage clavier complet, focus rendu à la
+  fermeture.
+- **Bibliothèque locale FSA** (`app.js`, inchangée sur le contrat) :
+  `showDirectoryPicker` + IndexedDB `grz-local-kb`, transformations
+  `/kb/local/serialize|parse|render`, injection dans `#kb-list`, `#kb-grid`,
+  `#kb-table-rows` (`[data-local-entry]`), lecteur/tiroir local, Modifier
+  (`/kb/new?local=1&id=…`), Supprimer (`removeEntry`), bascule d'écriture
+  locale interceptée en capture sur `form[data-local-save]`. Un filtre
+  serveur actif (`data-server-filter="1"`) suspend l'injection.
 
-- Request carries `HX-Request: true` → respond **200 + the message node
-  only** so `#reponse-serveur` is replaced and the error is visible.
-- Native POST (no JavaScript) → respond the **full pre-filled form page**
-  with the validation message and the proper status (`400` invalid,
-  `409` duplicate). Values already typed are preserved through
-  `pages.FormulaireKB{Valeurs, Message}` and `PageKBCreateWith` /
-  `PageKBEditWith`.
-- Same rule for **navigation after a POST** (Create, Update, Delete via
-  `web.redirectTo`): htmx → `200 + HX-Redirect` (the AJAX request would
-  follow a 303 and stay on the current URL); native → `303`.
-- The faulty field is flagged with the `.field-error` class (outline
-  `var(--g-negative-text)`), removed on the first `input` event. Never
-  inject an inline `#dc322f` outline: colors must follow the active theme.
-- Labels are bound to controls (`for="field-<nom>"` / matching `id`), and a
-  control carries exactly **one** `class` attribute (append modifiers to
-  the class string, never emit a second `Class(...)`).
-- Chaque `InputCustom` (`html/elements/form.go`) ajoute
-  `<p class="field-message" data-field-message-for="field-<nom>"
-  aria-live="polite">` sous le contrôle ; `uiActionsScript` y recopie le
-  message de `#reponse-serveur` quand le champ porte `.field-error`, et
-  l'efface à la première saisie.
+### Règles front-end à respecter
 
-### Finitions UI/UX front-only (passe A finalisée)
-
-Périmètre strictement frontend (`html/**`, `web/static/tailwind.css`,
-`tailwind.config.js`) : aucune modification de `main.go`, `internal/**` ni
-`web/*.go`. Les fonctionnalités demandant de nouvelles données/contrats
-backend sont documentées dans le backlog (`docs/plan-nord.md`) et non
-simulées.
-
-- **Navbar** (`html/elements/navbar.go`) : marque « Nodus » (logo monogramme
-  N en réseau de nœuds 32×32 px, losange accentué au centre) sans sous-titre,
-  nav `Accueil / Journal / Graphe` avec soulignement actif 2px Frost 1
-  `#88C0D0` (`after:bg-g-cyan`), bascule Soleil/Lune 36×36 (`w-9 h-9`,
-  `surface-elevated` + bordure, `aria-label`), CTA unique « Créer une KB »,
-  conteneur `max-w-[1600px]` (hauteur `h-16` inchangée), menu mobile propre
-  sous `md`. Le même cadre `max-w-[1600px] mx-auto px-6` est partagé par
-  toutes les pages de contenu pour limiter les marges latérales vides.
-- **Accueil** : masthead avec repère Frost `.kb-masthead-bar`, filet bas et
-  synthèse en métriques texte nu `.console-metrics`/`.console-metric`
-  (`countKBStats` + `kbMetrics`, valeurs mono tabular-nums et libellés
-  accordés, aucune pilule), actions titre =
-  Dossier local (remonté) + `+ Nouvelle KB libre`, bandeau informatif non
-  bloquant si File System Access absent, recherche `flex-1` avec raccourci
-  `/`, bouton d'effacement et compteur `affichées/total`, tri
-  (`sortAttrs`, `sortScript`, `#kb-sort`, `data-sort-column`) sur `Plus
-  récentes / Plus anciennes / Identifiant / Module / Titre`, bascule
-  `Cartes / Tableau` icône+libellé, filtres tags avec compteurs
-  (`tagCounts`), lien `Réinitialiser` dès qu'un filtre **ou une recherche**
-  est actif, état vide dédié. Grille de cartes 1/2/3/4 colonnes
-  (`xl:grid-cols-4`) pour occuper la largeur élargie.
-- **Cartes KB** (`.kb-card` flex column 100 %, pied `margin-top:auto` +
-  filet) : en-tête `ID · Module` + date `tabular-nums`, titre 2 lignes,
-  extrait 2 lignes, repli italique (`cardTitle`/`cardExcerpt` : 1re ligne
-  des Notes sinon « Sans titre renseigné »), pied tag mono sans pill + 1er
-  T-code en `g-syn-type`, hover bordure Frost + ombre + translation `-1px`.
-- **Tableau** (`kb_table.go`) : colonnes triables, lignes `h-11`, dates à
-  droite `tabular-nums`, hover `surface-elevated`, clic ligne = tiroir,
-  `overflow-x-auto`. Le clone local (`local_kb.go`) reproduit carte, ligne
-  et fiche.
-- **Tiroir / fiche** (`kb_detail.go`, `kb_panel.go`, `kb_drawer.go`, `md.go`) :
-  en-tête fixe ID + module + bouton fermer ; actions `Modifier`,
-  `Copier le lien` (`data-copy-link`), `Supprimer` avec **confirmation en
-  ligne** (`.delete-form`, `[data-delete-trigger]`, `.delete-confirm`,
-  `Confirmer` / `Annuler`) — plus aucun `window.confirm`, `onsubmit` ni
-  `hx-confirm`. T-codes `/n` cliquables (`button.tcode-chip[data-tcode]`)
-  copiant `/nCODE` avec retour `Copié` (`g-positive-text`). Sections
-  `Erreur / Symptôme` (`g-negative-text`, trace mono, `Copier` via
-  `[data-copy-pre]`), `Notes & cause racine` / `Résolution` (Chroma Nord,
-  langage `md-code-lang` + `Copier` par bloc → `Copié`), `Fiches liées`
-  (wikilinks sortants + entrants cliquables dans le tiroir), `Journal lié`
-  (entrées du journal citant la KB, si présentes), `KB liées`.
-- **Formulaires** (`form_preview.go`, `kb_create.go`) : bascule
-  `Édition / Aperçu` (`data-preview-target="edit|preview"`, `aria-pressed`,
-  panneaux `#form-edit-pane` / `#form-preview-pane`) ; l'aperçu rend le
-  markdown via `POST /kb/local/render` (contrat local existant, aucune
-  écriture) et affiche Erreur en mono. Script `grz-form-preview`.
-- **Scripts globaux** (`layout.go`) : `uiActionsScript` délègue sur
-  `document` copie de code/erreur/T-code/lien, confirmation inline,
-  synchronisation `.field-message` et `window.grzToast(message, kind)` avec
-  région accessible `#grz-toasts` (`toastRegion()`, `role="status"`,
-  `aria-live="polite"`).
-- **Journal & graphe** : journal avec `Nouvelle entrée`, carte
-  `Aujourd'hui` + `<time>` `tabular-nums`, composeur inline (contenu
-  markdown + collage d'images, type, KB liée), entrées enrichies groupées
-  par date (heure `tabular-nums`, badge de type coloré + icône, KB liée
-  cliquable) et notes legacy compactes sans badge superflu ; graphe avec
-  légende visuelle (point KB, losange tag, carré T-code, filet, pointillé
-  de lien explicite), panneau « Inspection du graphe », contrôles
-  Tags/T-codes + zoom et état vide avec CTA.
-- **Backlog B livré** : composeur journal enrichi + persistance
-  (heure/type/KB liée, format v1 additif compatible legacy), liens wiki
-  du journal résolus, rétroliens du journal sur les fiches KB, recherche
-  plein texte, graphe Tag/T-code + inspection + contrôles. Les statistiques
-  serveur agrégées restent non requises (synthèse calculée en Go). Captures
-  de référence dark/light dans `docs/captures/nord/` (18 vues : accueil
-  cartes/tableau, journal, recherche, graphe, formulaire, fiche code/tableau,
-  tiroir). Voir `docs/plan-nord.md`.
-
-### Lot A — titres/extraits texte brut & finitions (UI/UX)
-
-- **Titres/extraits** : `PlainCardPreview` (`html/pages/card_text.go`) est la
-  source unique côté serveur pour cartes, tableau, recherche et clone local
-  (`title`/`excerpt`/`fallback` dans `POST /kb/local/parse`). L'Erreur reste
-  une trace brute intacte ; seul le repli Notes (markdown) est nettoyé.
-- **Copie locale** : le statut de l'accueil renvoie au bouton réellement rendu
-  « Dossier local » (plus de mention « Connecter mon dossier »).
-- **Navbar** : `isNavActive` conserve l'item actif sur les sous-routes
-  (`/journal/...`, routes KB rattachées à Accueil, graphe exact).
-- **Recherche** : le bouton d'effacement natif WebKit est masqué pour laisser
-  le seul « × » custom.
-
-### Lot B — graphe sans défilement horizontal (UI/UX)
-
-- **Graphe sans scroll** (`html/pages/kb_graph.go`) : le conteneur du graphe
-  est `nord-surface p-6` (plus d'`overflow-x-auto`) et le SVG
-  `viewBox="0 0 1000 1000"` porte `w-full h-auto` (plus de `min-w-[720px]`) :
-  le graphe s'adapte à la largeur disponible sans barre de défilement
-  horizontale. Vérifié par `TestPageKBGraphNoScroll`.
-
-
+- **Zéro classe utilitaire Tailwind** dans le HTML Go ; les tests
+  (`TestAssetsNoTailwind`) échouent si `max-w-[`, `grid-cols-`, `text-g-`,
+  `rounded-xl`, `hx-post`, etc. réapparaissent.
+- **Zéro `window.alert` / `window.confirm`** : toasts (`window.grzToast` /
+  `window.nodusToast`) et confirmations inline (`data-delete-*`).
+- **Aucun `innerHTML` avec des données utilisateur** : texte via
+  `textContent` ; seul le HTML Markdown rendu par le serveur
+  (`/kb/local/render`, goldmark échappé) est injecté dans les zones `.md`.
+- Animations 140–200 ms sur `transform`/`opacity` uniquement ;
+  `@media (prefers-reduced-motion: reduce)` neutralise tout dans `tokens.css`.
+- Cibles tactiles ≥ 40 px (`.btn`, `.seg-btn`, `.icon-btn`, `.input`,
+  `.nav-item`, `.search-clear`, `.md-code-copy`…) ; `focus-visible` visible
+  partout (`2px solid var(--frost)`).
+- Pas de débordement horizontal à `320px`, `768px`, `1024px`, `1440px` :
+  `min-width: 0` sur les conteneurs flex/grid, tableaux dans `.table-wrap`
+  (`overflow-x: auto`), sidebar en tiroir sous `1024px`.
+- **Validation avant livraison** : `go test ./...`, puis smoke test navigateur
+  (console sans erreur, Échap opérationnel sur sidebar mobile / tiroir /
+  palette, thèmes clair/sombre). Les tests front (`design_system_test.go`,
+  `home_test.go`, `kb_detail_test.go`, `kb_form_test.go`, `kb_graph_test.go`,
+  `journal_test.go`, `search_test.go`, `cheatsheet_test.go`,
+  `front_ui_test.go`, `local_kb_test.go`) couvrent les contrats ci-dessus.
+- **Journal de la migration Nord** : `docs/plan-nord.md` (contexte historique
+  de la passe précédente, partiellement superseded par la présente refonte).

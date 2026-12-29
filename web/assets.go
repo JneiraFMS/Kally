@@ -4,33 +4,55 @@ import (
 	"embed"
 	"log"
 	"net/http"
+	"strings"
 )
 
-// assetTailwindCSS est la feuille de styles Tailwind générée hors-ligne
-// (tools/build-css.sh, palette de tailwind.config.js) : plus de CDN
-// (offline, pas de FOUC, rendu complet même sans JS embarqué du CDN).
+// Les feuilles de styles et modules JS de l'interface sont écrits à la main
+// (CSS moderne + ES modules vanilla) et embarqués dans le binaire : aucune
+// dépendance CSS/JS externe, aucun CDN.
 //
-//go:embed static/tailwind.css
-var assetTailwindCSS []byte
+//go:embed assets/*.css assets/*.js
+var assetFiles embed.FS
 
-// assetFonts : les polices variables embarquées (Plus Jakarta Sans,
-// JetBrains Mono) — typographie self-hosted, aucune dépendance réseau au
-// chargement. Les noms sont figés au build : le contenu est caché
-// immuablement.
+// assetPathPrefix : préfixe des fichiers dans l'embed.FS.
+const assetPathPrefix = "assets/"
+
+// assetFonts : polices variables embarquées (Manrope, Plus Jakarta Sans,
+// JetBrains Mono) — typographie self-hosted, aucune dépendance réseau.
 //
 //go:embed assets/fonts/*.woff2
 var assetFonts embed.FS
 
-// fontPathPrefix : chemin des fichiers dans l'embed.FS (routes = ce
-// chemin sans le préfixe).
+// fontPathPrefix : chemin des fichiers de police dans l'embed.FS.
 const fontPathPrefix = "assets/fonts/"
 
-// ServeStylesheet sert la feuille /assets/tailwind.css.
-func ServeStylesheet(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/css; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store") // la feuille est régénérée entre builds
-	if _, err := w.Write(assetTailwindCSS); err != nil {
-		log.Printf("serve Tailwind stylesheet: %v", err)
+// ServeAsset sert un fichier CSS ou JS embarqué (/assets/{name}). Tout nom
+// inconnu ou hors de l'ensemble embarqué répond 404 : aucune lecture du
+// système de fichiers hôte n'a lieu.
+func ServeAsset(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if strings.Contains(name, "/") || strings.Contains(name, "..") {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := assetFiles.ReadFile(assetPathPrefix + name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	switch {
+	case strings.HasSuffix(name, ".css"):
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	case strings.HasSuffix(name, ".js"):
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	default:
+		w.Header().Set("Content-Type", "application/octet-stream")
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// Pas de cache agressif : les fichiers sont régénérés à chaque build.
+	w.Header().Set("Cache-Control", "no-cache")
+	if _, err := w.Write(data); err != nil {
+		log.Printf("serve asset %s: %v", name, err)
 	}
 }
 
@@ -48,7 +70,7 @@ func ServeFont(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "font/woff2")
 	// nosniff : le type de contenu déclaré est la seule interprétation
-	// possible (police de sécuité passive).
+	// possible (police de sécurité passive).
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	if _, err := w.Write(data); err != nil {

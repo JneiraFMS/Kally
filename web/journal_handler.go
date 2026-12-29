@@ -273,10 +273,10 @@ func journalFormValues(r *http.Request) map[string]string {
 // journalDuplicateMessage annonce qu'un jour est déjà écrit, avec un lien
 // vers la note existante (entrée de la logique : jamais un état 409 muet).
 func journalDuplicateMessage(date string) gomponents.Node {
-	return Span(Class("text-g-negative-text font-semibold"),
+	return Span(Class("form-error"),
 		gomponents.Text("Une note existe déjà pour le "+date+". "),
 		A(Href("/journal/"+url.QueryEscape(date)),
-			Class("text-g-accent-text underline"),
+			Class("reset-link"),
 			gomponents.Text("Ouvrir cette note ?"),
 		),
 	)

@@ -21,7 +21,7 @@ func main() {
 	repo := persistence.NewMDRepository(kbDataDir)
 
 	// Le journal partage le répertoire de stockage mais suit ses propres
-	// conventions de fichiers (journal-<date>.md, markdown libre).
+	// conventions de fichiers (journal-<date>.md).
 	journalRepo := persistence.NewMDJournalRepository(kbDataDir)
 	kbApp := usecases.NewKBService(repo, journalRepo)
 	kbHandler := web.NewKBHandler(kbApp)
@@ -29,45 +29,53 @@ func main() {
 	journalApp := usecases.NewJournalService(journalRepo, repo)
 	journalHandler := web.NewJournalHandler(journalApp)
 
-	// Images collées : stockage content-addressed, servi par un adapter HTTP
-	// dédié (POST /media, GET /media/{name}).
+	// Images collées : stockage content-addressed, servi par un adapter
+	// HTTP dédié (POST /media, GET /media/{name}).
 	mediaRepo := persistence.NewLocalMediaRepository(mediaDataDir)
 	mediaApp := usecases.NewMediaService(mediaRepo)
 	mediaHandler := web.NewMediaHandler(mediaApp)
 
 	// Bibliothèque locale (File System Access) : le serveur ne persiste
 	// rien — il fournit des transformations sans état (sérialiser, analyser,
-	// rendre) autour du codec kbfile ; l'écriture des fichiers .md vit dans
-	// le navigateur, dans le dossier choisi par l'utilisateur.
+	// rendre) autour du codec internal/kbfile ; l'écriture des fichiers .md
+	// vit dans le navigateur, dans le dossier choisi par l'utilisateur.
 	kbLocalHandler := web.NewKBLocalHandler(kbApp)
+
+	// Données de navigation (compteurs sidebar, raccourcis tags, palette ⌘K).
+	sidebarHandler := web.NewSidebarHandler(kbApp, journalApp)
 
 	mux := http.NewServeMux()
 
-	// Feuille de styles locale (Tailwind généré), embarquée dans le binaire
-	mux.HandleFunc("GET /assets/tailwind.css", web.ServeStylesheet)
+	// Feuilles de styles et modules JS embarqués (CSS moderne + ES modules
+	// vanilla, aucune dépendance externe).
+	mux.HandleFunc("GET /assets/{name}", web.ServeAsset)
 
-	// Polices variables self-hosted (Plus Jakarta Sans, JetBrains Mono) :
-	// typographie complète sans dépendance réseau
+	// Polices variables self-hosted (Manrope, Plus Jakarta Sans, JetBrains
+	// Mono) : typographie complète sans dépendance réseau.
 	mux.HandleFunc("GET /assets/fonts/{name}", web.ServeFont)
 
-	// Fragment du tiroir latéral (slide-over) : détail d'une KB injecté
-	// par le script grz-drawer, sans changement de page
+	// Données JSON de navigation / palette de commandes.
+	mux.HandleFunc("GET /api/sidebar", sidebarHandler.Data)
+
+	// Fragment du tiroir latéral et du lecteur split : détail d'une KB
+	// injecté sans changement de page.
 	mux.HandleFunc("GET /kb/panel", kbHandler.Panel)
 
-	// Images collées dans les notes (markdown)
+	// Images collées dans les notes (markdown).
 	mux.HandleFunc("POST /media", mediaHandler.Upload)
 	mux.HandleFunc("GET /media/{name}", mediaHandler.Serve)
 
 	// Bibliothèque locale : transformations sans état consommées par le
-	// script grz-local (aucune persistance serveur derrière ces POST).
+	// module JS local (aucune persistance serveur derrière ces POST).
 	mux.HandleFunc("POST /kb/local/serialize", kbLocalHandler.Serialize)
 	mux.HandleFunc("POST /kb/local/parse", kbLocalHandler.Parse)
 	mux.HandleFunc("POST /kb/local/render", kbLocalHandler.Render)
 
-	// Page d'accueil : cartes des KB existantes
+	// Vue Fiches KB (split, grille, tableau) et aide-mémoire SAP.
 	mux.HandleFunc("GET /{$}", kbHandler.Home)
+	mux.HandleFunc("GET /cheatsheet", kbHandler.ShowCheatSheet)
 
-	// Journal (inspiré Logseq) : une note libre datée, plus de routes KB
+	// Journal (inspiré Logseq) : une note libre datée, plusieurs entrées.
 	mux.HandleFunc("GET /journal", journalHandler.Page)
 	mux.HandleFunc("GET /journal/search", journalHandler.Search)
 	mux.HandleFunc("POST /journal/entry", journalHandler.AddEntry)
@@ -78,7 +86,7 @@ func main() {
 	mux.HandleFunc("POST /journal/edit", journalHandler.UpdateEntry)
 	mux.HandleFunc("POST /journal/delete", journalHandler.Delete)
 
-	// Pages KB
+	// Pages KB.
 	mux.HandleFunc("GET /kb", kbHandler.List)
 	mux.HandleFunc("GET /kb/graph", kbHandler.ShowGraph)
 	mux.HandleFunc("GET /kb/search", kbHandler.Search)
@@ -91,22 +99,21 @@ func main() {
 	mux.HandleFunc("POST /kb/edit", kbHandler.UpdateForm)
 	mux.HandleFunc("POST /kb/delete", kbHandler.Delete)
 
-	// Affiche où iront les fichiers .md (relatif au répertoire de lancement)
+	// Affiche où iront les fichiers .md (relatif au répertoire de lancement).
 	absDir, err := filepath.Abs(kbDataDir)
 	if err != nil {
 		absDir = kbDataDir
 	}
 	log.Printf("Stockage des KB : %s", absDir)
 
-	// Même logique pour les images collées
+	// Même logique pour les images collées.
 	absMediaDir, err := filepath.Abs(mediaDataDir)
 	if err != nil {
 		absMediaDir = mediaDataDir
 	}
 	log.Printf("Stockage des images : %s", absMediaDir)
 
-	// Lancement du serveur : une erreur est fatale et affichée
-	// (ex: port 8080 déjà occupé par une ancienne instance)
+	// Lancement du serveur : une erreur est fatale et affichée.
 	log.Println("Serveur démarré sur http://localhost:8080")
 	if err := http.ListenAndServe(":8080", mux); err != nil {
 		log.Fatal(err)

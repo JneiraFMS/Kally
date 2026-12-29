@@ -276,9 +276,9 @@ func TestJournalHandlerAddEntryValidation(t *testing.T) {
 		t.Fatalf("AddEntry(erreur) status = %d, want 400", w.Code)
 	}
 	body := w.Body.String()
-	for _, want := range []string{"brouillon conservé", `value="a_suivre" selected`} {
+	for _, want := range []string{"brouillon conservé", `data-journal-kind="a_suivre" aria-pressed="true"`, `name="kind" value="a_suivre"`} {
 		if !strings.Contains(body, want) {
-			t.Errorf("AddEntry(erreur) composeur sans %q: %s", want, body)
+			t.Errorf("AddEntry(erreur) composeur sans %q", want)
 		}
 	}
 }
