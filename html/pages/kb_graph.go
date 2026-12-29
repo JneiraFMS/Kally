@@ -299,7 +299,7 @@ func relatedGraphDetail(head string, ids []string) string {
 // masqués sans JavaScript et révélés par le script.
 func PageKBGraph(currentPath string, kbs []kb.KB) gomponents.Node {
 	content := []gomponents.Node{
-		Div(Class("max-w-6xl mx-auto px-6 py-8 flex items-center justify-between"),
+		Div(Class("max-w-[1600px] mx-auto px-6 py-8 flex items-center justify-between"),
 			H1(Class("text-2xl font-semibold tracking-tight text-g-hi"), gomponents.Text("Graphe des KB")),
 			A(Href("/"),
 				Class("nord-btn-secondary"),
@@ -310,7 +310,7 @@ func PageKBGraph(currentPath string, kbs []kb.KB) gomponents.Node {
 
 	if len(kbs) == 0 {
 		content = append(content,
-			Div(Class("max-w-6xl mx-auto px-6 pb-8"),
+			Div(Class("max-w-[1600px] mx-auto px-6 pb-8"),
 				Div(Class("nord-surface p-8 text-center space-y-3"),
 					P(Class("text-g-text"), gomponents.Text("Aucune KB : le graphe est vide.")),
 					Div(Class("flex items-center justify-center gap-2 flex-wrap"),
@@ -327,13 +327,15 @@ func PageKBGraph(currentPath string, kbs []kb.KB) gomponents.Node {
 	positions, posOf := graphLayout(graph, kbs)
 
 	content = append(content,
-		Div(Class("max-w-6xl mx-auto px-6 pb-8 space-y-4"),
+		Div(Class("max-w-[1600px] mx-auto px-6 pb-8 space-y-4"),
 			graphControls(),
 			Div(Class("grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] items-start"),
 				Div(Class("space-y-3 min-w-0"),
-					Div(Class("nord-surface p-6 overflow-x-auto"),
+					Div(Class("nord-surface p-6"),
 						gomponents.El("svg",
 							gomponents.Attr("viewBox", "0 0 1000 1000"),
+							// w-full h-auto : le graphe s'adapte à la largeur
+							// disponible, sans défilement horizontal du conteneur.
 							gomponents.Attr("class", "w-full h-auto"),
 							gomponents.Attr("role", "group"),
 							gomponents.Attr("aria-label", "Graphe des KB liées par tags, T-codes et liens explicites"),

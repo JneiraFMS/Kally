@@ -147,7 +147,7 @@ for (var bi = 0; bi < connectButtons.length; bi++) {
 var discovery = readStoredHandle().then(function (handle) {
 	if (!handle) {
 		// Première utilisation : on explique ce qui donne les articles.
-		if (!toggle) setMessage("Aucun dossier connecté : cliquez sur « Connecter mon dossier » pour afficher vos articles.");
+		if (!toggle) setMessage("Aucun dossier connecté : cliquez sur « Dossier local » pour afficher vos articles.");
 		return;
 	}
 	return granted(handle).then(function (ok) {
@@ -169,42 +169,13 @@ function revealBlock() {
 discovery.then(function () { revealBlock(); });
 
 // ---- index des fichiers locaux -----------------------------------------
-function firstLine(text) {
-	if (!text) return "";
-	var lines = text.split("\n");
-	for (var i = 0; i < lines.length; i++) {
-		var line = lines[i].trim();
-		if (line) return line;
-	}
-	return "";
-}
-
-// afterFirstLine / truncateTo : clones des dérivations serveur
-// (afterFirstLine, excerpt) pour l'extrait de carte.
-function afterFirstLine(text) {
-	if (!text) return "";
-	var lines = text.split("\n");
-	var seen = false;
-	for (var i = 0; i < lines.length; i++) {
-		if (lines[i].trim()) {
-			if (seen) return lines.slice(i).join("\n");
-			seen = true;
-		}
-	}
-	return "";
-}
-
 function truncateTo(text, max) {
 	if (!text || text.length <= max) return text || "";
 	return text.slice(0, max) + "...";
 }
 
-function headline(e) {
-	return firstLine(e.parsed.erreur) || firstLine(e.parsed.notes) || firstLine(e.parsed.resolution);
-}
-
 function searchKey(e) {
-	return (e.id + " " + headline(e) + " " + (e.parsed.tags || []).join(" ")).toLowerCase();
+	return (e.id + " " + (e.parsed.title || "") + " " + (e.parsed.tags || []).join(" ")).toLowerCase();
 }
 
 function dateOf(e) {
@@ -292,12 +263,12 @@ function renderLocal() {
 }
 
 // setSortAttrs : clés de tri alignées sur sortAttrs (home.go) — ID,
-// module, titre (repli notes/inconnu), tag, T-codes, date en secondes.
+// module, titre (preview serveur), tag, T-codes, date en secondes.
 function setSortAttrs(node, e) {
 	var tags = e.parsed.tags || [];
 	var codes = e.parsed.tcodes || [];
 	var modified = e.modified ? Math.floor(new Date(e.modified).getTime() / 1000) : 0;
-	var title = (firstLine(e.parsed.erreur) || firstLine(e.parsed.notes) || "Sans titre renseigné").toLowerCase();
+	var title = (e.parsed.title || "Sans titre renseigné").toLowerCase();
 	node.setAttribute("data-sort-id", e.id.toLowerCase());
 	node.setAttribute("data-sort-module", (e.parsed.module || "").toLowerCase());
 	node.setAttribute("data-sort-title", title);
@@ -341,20 +312,15 @@ function cardNode(e) {
 	if (dateLabel) header.appendChild(el("span", "relative z-10 ml-auto shrink-0 tabular-nums font-mono text-[11px] text-g-text", dateLabel));
 	card.appendChild(header);
 
-	// Titre/extrait : même règle que cardTitleAndExcerpt — 1re ligne de
-	// l'Erreur, repli italique sur la 1re ligne des notes ou « Sans titre
-	// renseigné », extrait = lignes suivantes bornées à 140.
-	var titre = firstLine(e.parsed.erreur);
-	if (!titre) {
-		titre = firstLine(e.parsed.notes) || "Sans titre renseigné";
+	// Titre/extrait : mêmes règles que cardTitleAndExcerpt, calculées par
+	// le serveur (title/excerpt/fallback) — aucun markdown brut en carte.
+	var titre = e.parsed.title || "Sans titre renseigné";
+	if (e.parsed.fallback || !e.parsed.title) {
 		card.appendChild(el("p", "relative z-0 text-sm italic font-medium text-g-text line-clamp-2 mt-2", titre));
-		var notesRest = afterFirstLine(e.parsed.notes);
-		if (notesRest) card.appendChild(el("p", "relative z-0 text-xs text-g-text line-clamp-2 mt-1", truncateTo(firstLine(notesRest), 140)));
 	} else {
 		card.appendChild(el("p", "relative z-0 text-sm font-semibold text-g-hi line-clamp-2 mt-2", titre));
-		var rest = afterFirstLine(e.parsed.erreur);
-		if (rest) card.appendChild(el("p", "relative z-0 text-xs text-g-text line-clamp-2 mt-1", truncateTo(firstLine(rest), 140)));
 	}
+	if (e.parsed.excerpt) card.appendChild(el("p", "relative z-0 text-xs text-g-text line-clamp-2 mt-1", e.parsed.excerpt));
 
 	var footer = el("div", "kb-card-footer relative z-10 flex flex-wrap items-center justify-between gap-2");
 	var tags = e.parsed.tags || [];
@@ -384,7 +350,7 @@ function rowNode(e) {
 	tr.appendChild(el("td", "px-4 text-xs text-g-text", e.parsed.module || "—"));
 
 	var titleCell = el("td", "px-4 text-g-text");
-	titleCell.appendChild(el("div", "max-w-2xl truncate", truncateTo(firstLine(e.parsed.erreur) || firstLine(e.parsed.notes) || "Sans titre renseigné", 90)));
+	titleCell.appendChild(el("div", "max-w-2xl truncate", truncateTo(e.parsed.title || "Sans titre renseigné", 90)));
 	tr.appendChild(titleCell);
 
 	var tags = e.parsed.tags || [];

@@ -24,7 +24,7 @@ func PageKBDetail(currentPath string, detail dto.KBDetail) gomponents.Node {
 		// Barre d'actions discrète au-dessus de la fiche : Modifier, copie
 		// du lien, navigation graphe/accueil et suppression avec
 		// confirmation en ligne.
-		Div(Class("max-w-6xl mx-auto px-6 pt-5"),
+		Div(Class("max-w-[1600px] mx-auto px-6 pt-5"),
 			Div(Class("max-w-3xl"),
 				kbActions(k,
 					secondaryAction("/kb/graph", "Graphe"),
@@ -237,7 +237,7 @@ func Note(titre string, tags []string, sections ...gomponents.Node) gomponents.N
 		sousTitre = append(sousTitre, tagBadges(tags))
 	}
 
-	return Div(Class("max-w-6xl mx-auto px-6 pb-10"),
+	return Div(Class("max-w-[1600px] mx-auto px-6 pb-10"),
 		Div(Class("max-w-3xl bg-g-widget rounded-xl border border-g-border px-8 py-8 space-y-6"),
 			Div(Class("space-y-2"),
 				noteTitle(titre),

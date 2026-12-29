@@ -1,6 +1,8 @@
 package elements
 
 import (
+	"strings"
+
 	"maragu.dev/gomponents"
 	. "maragu.dev/gomponents/html"
 )
@@ -18,40 +20,41 @@ type NavbarPrimary struct {
 	Href  string
 }
 
-// logoSVG est la marque Kally : un petit graphe de KB liées — nœud central
-// accentué (g-accent, suit le thème), satellites et arêtes en currentColor
-// (la couleur du texte du lien qui l'enveloppe).
+// logoSVG est la marque Nodus : un monogramme N tracé comme un réseau de
+// nœuds (arêtes et nœuds en currentColor, couleur du lien qui l'enveloppe),
+// traversé au centre par un losange accentué (g-accent, suit le thème).
+// Signature immédiatement distincte de l'ancienne constellation à satellites.
 func logoSVG() gomponents.Node {
+	corner := func(cx, cy string) gomponents.Node {
+		return gomponents.El("circle",
+			gomponents.Attr("cx", cx), gomponents.Attr("cy", cy), gomponents.Attr("r", "2.1"),
+			gomponents.Attr("fill", "currentColor"),
+		)
+	}
 	return gomponents.El("svg",
 		gomponents.Attr("viewBox", "0 0 24 24"),
-		gomponents.Attr("width", "20"),
-		gomponents.Attr("height", "20"),
+		gomponents.Attr("width", "32"),
+		gomponents.Attr("height", "32"),
 		gomponents.Attr("aria-hidden", "true"),
 		gomponents.Attr("fill", "none"),
-		// Arêtes (current color + opacité pour rester discrètes)
+		// Le N du réseau : montant gauche, diagonale, montant droit.
 		gomponents.El("path",
-			gomponents.Attr("d", "M12 12L5 6.5M12 12L19 7.5M12 12L13.5 19.5"),
+			gomponents.Attr("d", "M5.5 18.5V5.5L18.5 18.5V5.5"),
 			gomponents.Attr("stroke", "currentColor"),
-			gomponents.Attr("stroke-width", "1.5"),
+			gomponents.Attr("stroke-width", "1.8"),
 			gomponents.Attr("stroke-linecap", "round"),
-			gomponents.Attr("opacity", "0.4"),
+			gomponents.Attr("stroke-linejoin", "round"),
+			gomponents.Attr("opacity", "0.55"),
 		),
-		gomponents.El("circle",
-			gomponents.Attr("cx", "5"), gomponents.Attr("cy", "6.5"), gomponents.Attr("r", "1.75"),
-			gomponents.Attr("fill", "currentColor"), gomponents.Attr("opacity", "0.55"),
-		),
-		gomponents.El("circle",
-			gomponents.Attr("cx", "19"), gomponents.Attr("cy", "7.5"), gomponents.Attr("r", "1.75"),
-			gomponents.Attr("fill", "currentColor"), gomponents.Attr("opacity", "0.55"),
-		),
-		gomponents.El("circle",
-			gomponents.Attr("cx", "13.5"), gomponents.Attr("cy", "19.5"), gomponents.Attr("r", "1.75"),
-			gomponents.Attr("fill", "currentColor"), gomponents.Attr("opacity", "0.55"),
-		),
-		// Nœud central — couleur via la variable du thème (presentation
-		// attributes SVG n'acceptent pas var() : style= est le bon endroit)
-		gomponents.El("circle",
-			gomponents.Attr("cx", "12"), gomponents.Attr("cy", "12"), gomponents.Attr("r", "3.25"),
+		corner("5.5", "5.5"),
+		corner("5.5", "18.5"),
+		corner("18.5", "5.5"),
+		corner("18.5", "18.5"),
+		// Nœud central en losange — couleur via la variable du thème
+		// (presentation attributes SVG n'acceptent pas var() : style= est
+		// le bon endroit)
+		gomponents.El("path",
+			gomponents.Attr("d", "M12 8.75L15.25 12L12 15.25L8.75 12Z"),
 			gomponents.Attr("style", "fill: var(--g-accent)"),
 		),
 	)
@@ -107,6 +110,30 @@ func menuIcon() gomponents.Node {
 	)
 }
 
+// isNavActive indique si un item de navigation est actif pour currentPath :
+// /journal couvre ses sous-routes, /kb/graph reste exact, / couvre l'accueil
+// et les routes KB (détail, recherche, création, édition) sauf le graphe.
+func isNavActive(href, currentPath string) bool {
+	switch href {
+	case "/":
+		if currentPath == "/" {
+			return true
+		}
+		for _, prefix := range []string{"/kb/detail", "/kb/search", "/kb/new", "/kb/edit"} {
+			if currentPath == prefix || strings.HasPrefix(currentPath, prefix+"/") {
+				return true
+			}
+		}
+		return false
+	case "/journal":
+		return currentPath == "/journal" || strings.HasPrefix(currentPath, "/journal/")
+	case "/kb/graph":
+		return currentPath == "/kb/graph"
+	default:
+		return href == currentPath
+	}
+}
+
 // navbarLinkClass : classe d'un lien de navigation. L'item actif porte un
 // soulignement 2px Frost 1 (g-cyan = #88c0d0 en sombre).
 func navbarLinkClass(active bool) string {
@@ -136,7 +163,7 @@ btn.addEventListener("click", function () {
 
 // NavbarCustom : barre de navigation à trois zones sur une seule ligne
 // (h-16), adossée à un filet bas fin sur le canvas (bg-g-bg) :
-//  1. marque    — constellation SVG liée à l'accueil + wordmark « Kally » ;
+//  1. marque    — constellation SVG liée à l'accueil + wordmark « Nodus » ;
 //  2. navigation — liens textuels (text-sm font-medium), item actif
 //     souligné d'un filet 2px thématisé (g-cyan) ; menu mobile sous md ;
 //  3. actions    — bascule clair/sombre carrée bordée (SVG Soleil/Lune,
@@ -147,7 +174,7 @@ func NavbarCustom(elementList []NavbarElements, currentPath string, primary Navb
 	var mobileItems []gomponents.Node
 
 	for _, item := range elementList {
-		isActive := item.Href == currentPath
+		isActive := isNavActive(item.Href, currentPath)
 		navItems = append(navItems, A(
 			Href(item.Href),
 			Class(navbarLinkClass(isActive)),
@@ -208,7 +235,7 @@ func NavbarCustom(elementList []NavbarElements, currentPath string, primary Navb
 
 	return Nav(
 		Class("w-full border-b border-g-border bg-g-bg"),
-		Div(Class("max-w-6xl mx-auto px-6 h-16 flex items-center justify-between"),
+		Div(Class("max-w-[1600px] mx-auto px-6 h-16 flex items-center justify-between"),
 			// Zone 1 : marque — constellation + wordmark, regroupés en un
 			// seul bloc serré (gap-2.5), sans cellule de largeur fixe.
 			A(Href("/"),
@@ -216,7 +243,7 @@ func NavbarCustom(elementList []NavbarElements, currentPath string, primary Navb
 				gomponents.Attr("aria-label", "Accueil"),
 				logoSVG(),
 				Span(Class("block text-sm font-semibold leading-tight text-g-hi"),
-					gomponents.Text("Kally"),
+					gomponents.Text("Nodus"),
 				),
 			),
 			// Zone 2 : navigation textuelle (desktop)

@@ -146,8 +146,10 @@ func TestLocalKBScriptMergedGridContract(t *testing.T) {
 		"kb-empty",
 		"data-tag-filtered",
 		"grzFuzzyRefresh",
-		// parité carte serveur : heading module, pied tags + T-code
-		"afterFirstLine",
+		// parité carte serveur : preview texte brut calculé par le serveur
+		"parsed.title",
+		"parsed.excerpt",
+		"parsed.fallback",
 		// parité fiche serveur : clone du panel, Erreur trace brute mono
 		"addLocalSection",
 		"px-6 py-5 space-y-5",
@@ -160,5 +162,27 @@ func TestLocalKBScriptMergedGridContract(t *testing.T) {
 		if !strings.Contains(localKBScript, marker) {
 			t.Errorf("marqueur manquant dans le script grz-local : %q", marker)
 		}
+	}
+}
+
+// TestLocalScriptConsumesServerPreview : le clone JS ne recalcule plus le
+// titre/extrait depuis le markdown brut (aucune dérive possible avec le
+// serveur) : il consomme title/excerpt/fallback du parse local.
+func TestLocalScriptConsumesServerPreview(t *testing.T) {
+	for _, obsolete := range []string{"afterFirstLine", "firstLine", "headline(e)"} {
+		if strings.Contains(localKBScript, obsolete) {
+			t.Errorf("dérivation JS obsolète encore présente : %q", obsolete)
+		}
+	}
+}
+
+// TestLocalScriptCopyMatchesLocalButton : le statut d'accueil renvoie au
+// bouton réellement rendu (« Dossier local »), pas à un libellé inexistant.
+func TestLocalScriptCopyMatchesLocalButton(t *testing.T) {
+	if !strings.Contains(localKBScript, "cliquez sur « Dossier local »") {
+		t.Errorf("message d'accueil sans le libellé exact « Dossier local »")
+	}
+	if strings.Contains(localKBScript, "Connecter mon dossier") {
+		t.Errorf("message d'accueil renvoie encore au libellé « Connecter mon dossier »")
 	}
 }

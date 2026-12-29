@@ -54,8 +54,8 @@ func kbTable(kbs []kb.KB) gomponents.Node {
 	return Div(
 		ID("kb-table"),
 		// Cachée par la bascule (home_search.go) ; alignée sur le conteneur
-		// principal max-w-6xl.
-		Class("hidden max-w-6xl mx-auto px-6 pb-8"),
+		// principal max-w-[1600px].
+		Class("hidden max-w-[1600px] mx-auto px-6 pb-8"),
 		gomponents.Attr("data-fuzzy-view", "table"),
 		// Surface carte : cadre arrondi bordé, en-têtes sur fond bloc,
 		// défilement horizontal sur petits écrans (overflow-x-auto).

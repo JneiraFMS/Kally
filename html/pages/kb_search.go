@@ -18,7 +18,7 @@ import (
 // pertinente et termes surlignés.
 func PageKBSearch(currentPath string, page dto.KBSearchPage) gomponents.Node {
 	content := []gomponents.Node{
-		Div(Class("max-w-6xl mx-auto px-6 py-8 flex items-center justify-between gap-4 flex-wrap"),
+		Div(Class("max-w-[1600px] mx-auto px-6 py-8 flex items-center justify-between gap-4 flex-wrap"),
 			H1(Class("text-2xl font-semibold tracking-tight text-g-hi"), gomponents.Text("Rechercher dans les KB")),
 			Div(Class("flex items-center gap-2"),
 				A(Href("/kb/new"),
@@ -31,7 +31,7 @@ func PageKBSearch(currentPath string, page dto.KBSearchPage) gomponents.Node {
 				),
 			),
 		),
-		Div(Class("max-w-6xl mx-auto px-6 pb-8 space-y-4"),
+		Div(Class("max-w-[1600px] mx-auto px-6 pb-8 space-y-4"),
 			kbSearchForm(page),
 			kbSearchResults(page),
 		),

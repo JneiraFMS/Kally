@@ -196,7 +196,9 @@ d'alias). `Erreur` reste une trace brute, jamais liée.
   compteurs en grille `.kg-stats`/`.kg-stat`, encadré `.kg-readout` pour le
   détail `aria-live`) résume compteurs/aide/détail ; les contrôles (bascules
   Tags/T-codes, zoom ± / Réinitialiser) sont masqués sans JS et révélés par
-  le script. La fiche
+  le script. Le SVG porte `w-full h-auto` dans un conteneur sans défilement
+  horizontal (`nord-surface p-6`) : le graphe s'adapte à la largeur
+  disponible. La fiche
   détail n'embarque plus de mini-graphe : la section « KB liées » et le
   graphe global suffisent.
 - Les liens wiki du journal sont résolus côté serveur via `KnownIDs`
@@ -222,6 +224,17 @@ vue tableau dense optionnelle et un **drawer slide-over** pour le détail.
   le préfixe `/n`, déduplique, borne à 3) ; `kBTcodes(k)` délègue à
   `kb.KBTCodes` (sections Notes + Résolution uniquement, la trace `Erreur`
   reste brute, jamais liée).
+- **Titres/extraits texte brut** (`html/pages/card_text.go`) :
+  `PlainCardPreview(erreur, notes)` produit `{Title, Excerpt, Fallback}`.
+  L'Erreur (trace brute) n'est jamais nettoyée : ses `***` restent
+  significatifs. Sans Erreur, le repli Notes est nettoyé comme du markdown
+  (headings `##`, citations, puces/numéros, cellules de tableau jointes
+  par ` · ` avec lignes séparatrices ignorées, liens/images/wikilinks,
+  backticks, emphases `**`/`__`/`~~` ; astérisque isolé conservé).
+  L'extrait est la première ligne nettoyée suivante, bornée à 140 runes
+  (90 dans la colonne Titre du tableau via `excerpt`). Consommé par les
+  cartes, le tableau, la recherche, le tri et le clone local via le JSON
+  de `POST /kb/local/parse` (`title`, `excerpt`, `fallback`).
 - **Vue tableau dense** (`html/pages/kb_table.go`) : cachée par défaut,
   bascule client via `data-view-target` + boutons/icônes (aria-pressed,
   `localStorage grz-view`, script `viewToggleScript`). Les deux vues
@@ -231,8 +244,8 @@ vue tableau dense optionnelle et un **drawer slide-over** pour le détail.
   qu'une seule fois, sur la vue visible. Une ligne = `h-9` + hover, ID
   mono cliquable, colonnes ID/Module/Titre/Tag/T-codes/Date
   (tabular-nums). La cellule « Titre » réutilise `cardTitle(k)` : 1re
-  ligne de l'Erreur, sinon 1re ligne des Notes, sinon « Sans titre
-  renseigné », tronquée à 90 runes via `excerpt`.
+  ligne de l'Erreur, sinon 1re ligne des Notes nettoyée, sinon « Sans
+  titre renseigné », tronquée à 90 runes via `excerpt`.
 - **Drawer** (routes, shell et fragment) : `GET /kb/panel?id=` sert le
   **fragment** `PageKBDetailPanel` (`html/pages/kb_panel.go`,
   `id="kb-panel"`, jamais layout/nav/doctype) réutilisant les builders de
@@ -306,9 +319,10 @@ compte utilisateur : l'isolation vient du poste/navigateur, pas du serveur.
 - **Adaptateur HTTP** `web/kb_local_handler.go` : `POST /kb/local/serialize`
   (form → `text/markdown`, 400 si validation refuse), `POST /kb/local/parse`
   (corps brut → JSON : champs éclatés **plus les dérivations serveur**
-  `module` et `tcodes`, calculées par `pages.ModuleSAPFor` /
-  `pages.TCodesFor` — les mêmes règles Go que les cartes partagées, aucune
-  réimplémentation client), `POST /kb/local/render` (contrat JSON
+  `module`, `tcodes`, `title`, `excerpt` et `fallback`, calculées par
+  `pages.ModuleSAPFor` / `pages.TCodesFor` / `pages.PlainCardPreview` — les
+  mêmes règles Go que les cartes partagées, aucune réimplémentation client),
+  `POST /kb/local/render` (contrat JSON
   `{notes, resolution}` → `{notesHTML, resolutionHTML}` via la pipeline
   goldmark partagée, IDs partagés fournis par `LocalKnownIDs` ;
   `pages.RenderMarkdownHTML` — l'Erreur n'emprunte jamais ce pipeline :
@@ -324,11 +338,13 @@ compte utilisateur : l'isolation vient du poste/navigateur, pas du serveur.
   les articles locaux s'affichent AVEC les KB partagées, comptés dans
   « n/total » du moteur fuzzy (re-scan via `window.grzFuzzyRefresh`) ;
   **carte locale = clone exact de `kbCard`** (heading `ID · module · date`
-  avec module/T-codes dérivés par le serveur, titre = `cardTitle` (1re
-  ligne de l'Erreur, sinon Notes, sinon « Sans titre renseigné »), extrait
-  borné à 140, tag principal + premier T-code +
+  avec module/T-codes dérivés par le serveur, titre/extrait/repli issus de
+  `parsed.title` / `parsed.excerpt` / `parsed.fallback` — mêmes règles
+  texte brut que `cardTitle`/`cardExcerpt`, plus aucune dérivation
+  `firstLine`/`afterFirstLine` côté JS —, tag principal + premier T-code +
   « Consulter → » dans le pied) et **ligne tableau = clone de
-  `kbTableRow`** ; purge de l'injection précédente via `data-local-entry`,
+  `kbTableRow`** ; le statut vide renvoie au bouton réellement rendu
+  (« Dossier local ») ; purge de l'injection précédente via `data-local-entry`,
   bascule de l'état vide via `#kb-empty` ; un filtre tag actif
   (`data-tag-filtered` posé par `PageAccueil`) suspend l'injection (les
   tags locaux ne sont pas filtrables) ; **fiche locale = clone de
@@ -1164,6 +1180,10 @@ There is no Tailwind CDN or Node toolchain.
   rétablit explicitement la pleine largeur des sélecteurs de recherche
   (classe `w-full`), tandis que `.nord-input.nord-select` seul reste en
   `width: auto` (sélecteurs compacts : tri d'accueil, composeur journal).
+  Le bouton d'effacement natif WebKit des champs `type="search"` est masqué
+  (`.nord-search::-webkit-search-cancel-button` /
+  `::-webkit-search-decoration`) pour ne pas doubler le « × » custom de la
+  command palette.
 - **Journal de la migration Nord** : `docs/plan-nord.md` (fait / reste à
   faire, backlog B documenté hors périmètre A).
 - Source of truth for typography: Plus Jakarta Sans (body) and JetBrains
@@ -1215,8 +1235,11 @@ There is no Tailwind CDN or Node toolchain.
   navbar toggle (`#theme-toggle`, carré bordé `w-9 h-9`, persisté dans
   localStorage `grz-theme`). Default follows `prefers-color-scheme`.
   `#theme-toggle` ne déclare ni `background` ni `border` (les utilitaires
-  portent le style). La navbar est éditoriale : marque « Kally » sans
-  sous-titre, item actif souligné `after:bg-g-cyan`, CTA primaire `g-accent`
+  portent le style). La navbar est éditoriale : marque « Nodus » sans
+  sous-titre, item actif résolu par `isNavActive` (`/journal` couvre ses
+  sous-routes, `/kb/graph` reste exact, `/` couvre l'accueil et les routes
+  KB `/kb/detail`, `/kb/search`, `/kb/new`, `/kb/edit` sauf le graphe),
+  souligné `after:bg-g-cyan`, CTA primaire `g-accent`
   avec « + » `aria-hidden`.
 - SVG colors must go through **CSS classes** (`kg-edge`, `kg-dot`,
   `kg-label` set in the SVG stylesheet, colors `var(--g-*)`) — presentation
@@ -1288,11 +1311,14 @@ Périmètre strictement frontend (`html/**`, `web/static/tailwind.css`,
 backend sont documentées dans le backlog (`docs/plan-nord.md`) et non
 simulées.
 
-- **Navbar** (`html/elements/navbar.go`) : marque « Kally » sans sous-titre,
+- **Navbar** (`html/elements/navbar.go`) : marque « Nodus » (logo monogramme
+  N en réseau de nœuds 32×32 px, losange accentué au centre) sans sous-titre,
   nav `Accueil / Journal / Graphe` avec soulignement actif 2px Frost 1
   `#88C0D0` (`after:bg-g-cyan`), bascule Soleil/Lune 36×36 (`w-9 h-9`,
   `surface-elevated` + bordure, `aria-label`), CTA unique « Créer une KB »,
-  conteneur `max-w-6xl`, menu mobile propre sous `md`.
+  conteneur `max-w-[1600px]` (hauteur `h-16` inchangée), menu mobile propre
+  sous `md`. Le même cadre `max-w-[1600px] mx-auto px-6` est partagé par
+  toutes les pages de contenu pour limiter les marges latérales vides.
 - **Accueil** : masthead avec repère Frost `.kb-masthead-bar`, filet bas et
   synthèse en métriques texte nu `.console-metrics`/`.console-metric`
   (`countKBStats` + `kbMetrics`, valeurs mono tabular-nums et libellés
@@ -1304,7 +1330,8 @@ simulées.
   récentes / Plus anciennes / Identifiant / Module / Titre`, bascule
   `Cartes / Tableau` icône+libellé, filtres tags avec compteurs
   (`tagCounts`), lien `Réinitialiser` dès qu'un filtre **ou une recherche**
-  est actif, état vide dédié.
+  est actif, état vide dédié. Grille de cartes 1/2/3/4 colonnes
+  (`xl:grid-cols-4`) pour occuper la largeur élargie.
 - **Cartes KB** (`.kb-card` flex column 100 %, pied `margin-top:auto` +
   filet) : en-tête `ID · Module` + date `tabular-nums`, titre 2 lignes,
   extrait 2 lignes, repli italique (`cardTitle`/`cardExcerpt` : 1re ligne
@@ -1352,4 +1379,26 @@ simulées.
   de référence dark/light dans `docs/captures/nord/` (18 vues : accueil
   cartes/tableau, journal, recherche, graphe, formulaire, fiche code/tableau,
   tiroir). Voir `docs/plan-nord.md`.
+
+### Lot A — titres/extraits texte brut & finitions (UI/UX)
+
+- **Titres/extraits** : `PlainCardPreview` (`html/pages/card_text.go`) est la
+  source unique côté serveur pour cartes, tableau, recherche et clone local
+  (`title`/`excerpt`/`fallback` dans `POST /kb/local/parse`). L'Erreur reste
+  une trace brute intacte ; seul le repli Notes (markdown) est nettoyé.
+- **Copie locale** : le statut de l'accueil renvoie au bouton réellement rendu
+  « Dossier local » (plus de mention « Connecter mon dossier »).
+- **Navbar** : `isNavActive` conserve l'item actif sur les sous-routes
+  (`/journal/...`, routes KB rattachées à Accueil, graphe exact).
+- **Recherche** : le bouton d'effacement natif WebKit est masqué pour laisser
+  le seul « × » custom.
+
+### Lot B — graphe sans défilement horizontal (UI/UX)
+
+- **Graphe sans scroll** (`html/pages/kb_graph.go`) : le conteneur du graphe
+  est `nord-surface p-6` (plus d'`overflow-x-auto`) et le SVG
+  `viewBox="0 0 1000 1000"` porte `w-full h-auto` (plus de `min-w-[720px]`) :
+  le graphe s'adapte à la largeur disponible sans barre de défilement
+  horizontale. Vérifié par `TestPageKBGraphNoScroll`.
+
 

@@ -133,9 +133,9 @@ func TestPageAccueilNoNestedAnchors(t *testing.T) {
 }
 
 // TestPageFramesAlignWithNavbarLogo : la navbar et la zone de contenu
-// principale partagent le même cadre max-w-5xl + gutter px-6, quelle que
-// soit la page. Les contenus plus étroits restent contraints à droite, mais
-// ne sont plus centrés sous un logo décalé.
+// principale partagent le même cadre max-w-[1600px] + gutter px-6, quelle
+// que soit la page, pour limiter les marges latérales vides sur grands
+// écrans.
 func TestPageFramesAlignWithNavbarLogo(t *testing.T) {
 	k := mustCardKB(t, "KB-0001", "demo")
 	pages := []struct {
@@ -152,8 +152,8 @@ func TestPageFramesAlignWithNavbarLogo(t *testing.T) {
 	for _, tt := range pages {
 		t.Run(tt.name, func(t *testing.T) {
 			html := renderedPage(t, tt.node)
-			if strings.Count(html, `max-w-6xl mx-auto px-6`) < 2 {
-				t.Errorf("navbar et contenu ne partagent pas le cadre max-w-6xl/px-6:\n%s", html)
+			if strings.Count(html, `max-w-[1600px] mx-auto px-6`) < 2 {
+				t.Errorf("navbar et contenu ne partagent pas le cadre max-w-[1600px]/px-6:\n%s", html)
 			}
 		})
 	}
@@ -201,6 +201,9 @@ func TestPageAccueilToolbar(t *testing.T) {
 
 	if !strings.Contains(html, "Bases de connaissances") {
 		t.Errorf("titre « Bases de connaissances » absent:\n%s", html)
+	}
+	if !strings.Contains(html, "<title>Nodus - Bases de connaissances</title>") {
+		t.Errorf("titre de page sans la marque Nodus")
 	}
 	if !strings.Contains(html, `href="/kb/new/quick"`) {
 		t.Errorf("bouton « Nouvelle KB libre » sans lien")

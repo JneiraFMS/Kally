@@ -220,6 +220,27 @@ func TestPageKBGraphLabelSide(t *testing.T) {
 	}
 }
 
+// TestPageKBGraphNoScroll : le conteneur du graphe ne défile pas
+// horizontalement (pas d'overflow-x-auto) et le SVG s'adapte à la largeur
+// disponible (w-full h-auto, sans min-width qui forcerait un débordement).
+func TestPageKBGraphNoScroll(t *testing.T) {
+	k := mustCardKB(t, "KB06644754", "cc_flow")
+	html := renderedPage(t, PageKBGraph("/kb/graph", []kb.KB{k}))
+
+	if !strings.Contains(html, `class="nord-surface p-6"`) {
+		t.Errorf("wrapper du graphe inattendu (attendu nord-surface p-6 sans overflow)")
+	}
+	if strings.Contains(html, "overflow-x-auto") {
+		t.Errorf("le conteneur du graphe ne doit pas défiler horizontalement")
+	}
+	if !strings.Contains(html, `class="w-full h-auto"`) {
+		t.Errorf("SVG du graphe sans adaptation pleine largeur (w-full h-auto)")
+	}
+	if strings.Contains(html, "min-w-"+"[720px]") {
+		t.Errorf("SVG du graphe avec min-width : débordement du conteneur sans overflow")
+	}
+}
+
 // TestPageKBGraphHeaderAlignment : l'en-tête est une rangée flex dont les
 // deux enfants sont centrés verticalement. `space-y-4` y ajoutait une marge
 // haute au lien « Retour » (8 px de décalage avec le titre) : la rangée ne

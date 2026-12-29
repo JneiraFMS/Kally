@@ -74,7 +74,11 @@ func (h *KBLocalHandler) Parse(w http.ResponseWriter, r *http.Request) {
 		Tags       []string `json:"tags"`
 		Module     string   `json:"module"`
 		TCodes     []string `json:"tcodes"`
+		Title      string   `json:"title"`
+		Excerpt    string   `json:"excerpt"`
+		Fallback   bool     `json:"fallback"`
 	}
+	preview := pages.PlainCardPreview(parsed.Erreur, parsed.Notes)
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	enc := json.NewEncoder(w)
@@ -86,6 +90,9 @@ func (h *KBLocalHandler) Parse(w http.ResponseWriter, r *http.Request) {
 		Tags:       parsed.Tags,
 		Module:     pages.ModuleSAPFor(parsed.Tags),
 		TCodes:     pages.TCodesFor(parsed.Notes, parsed.Resolution),
+		Title:      preview.Title,
+		Excerpt:    preview.Excerpt,
+		Fallback:   preview.Fallback,
 	}); err != nil {
 		log.Printf("encode parsed local kb: %v", err)
 	}

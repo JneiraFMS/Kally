@@ -1,6 +1,6 @@
 package pages
 
-// Palette Kally « Nord » (Nord Dark / Nord Light) — source de vérité unique
+// Palette Nodus « Nord » (Nord Dark / Nord Light) — source de vérité unique
 // des couleurs de l'application :
 //   - tailwind.config.js référence les variables CSS (thème commutable)
 //     et les tests vérifient la sync avec paletteDark/paletteLight ;

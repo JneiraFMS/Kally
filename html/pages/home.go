@@ -25,31 +25,19 @@ func firstLine(text string) string {
 }
 
 // cardTitle retourne le titre affiché sur une carte KB. La première ligne de
-// l'erreur fait foi ; pour une fiche sans titre (KB libre, fiche de cheatsheet
-// sans Erreur), on retombe en italique sur la première ligne des notes, puis
-// sur « Sans titre renseigné ».
+// l'erreur (trace brute, jamais nettoyée) fait foi ; pour une fiche sans
+// titre (KB libre, fiche de cheatsheet sans Erreur), on retombe en italique
+// sur la première ligne des notes réduite en texte brut, puis sur « Sans
+// titre renseigné ».
 func cardTitle(k kb.KB) (titre string, fallback bool) {
-	if t := firstLine(k.Erreur); t != "" {
-		return t, false
-	}
-	if t := firstLine(k.Notes); t != "" {
-		return t, true
-	}
-	return "Sans titre renseigné", true
+	preview := PlainCardPreview(k.Erreur, k.Notes)
+	return preview.Title, preview.Fallback
 }
 
-// cardExcerpt retourne l'extrait (lignes après le titre) de la carte.
+// cardExcerpt retourne l'extrait texte brut (ligne après le titre) de la
+// carte.
 func cardExcerpt(k kb.KB) string {
-	var rest string
-	if firstLine(k.Erreur) != "" {
-		rest = afterFirstLine(k.Erreur)
-	} else {
-		rest = afterFirstLine(k.Notes)
-	}
-	if rest == "" {
-		return ""
-	}
-	return excerpt(rest, 140)
+	return PlainCardPreview(k.Erreur, k.Notes).Excerpt
 }
 
 // searchText construit la clé de recherche fuzzy d'une KB : ID, titre (ou
@@ -197,7 +185,7 @@ func PageAccueil(currentPath string, kbs []kb.KB, filtreTags ...string) gomponen
 	}
 
 	content := []gomponents.Node{
-		Div(Class("max-w-6xl mx-auto px-6 py-8 space-y-5"), gomponents.Group(header)),
+		Div(Class("max-w-[1600px] mx-auto px-6 py-8 space-y-5"), gomponents.Group(header)),
 	}
 
 	switch {
@@ -205,7 +193,7 @@ func PageAccueil(currentPath string, kbs []kb.KB, filtreTags ...string) gomponen
 		// Aucune KB pour ces tags : état vide dédié avec réinitialisation
 		// du filtre ou création d'une nouvelle fiche.
 		content = append(content,
-			Div(Class("max-w-6xl mx-auto px-6 pb-8"),
+			Div(Class("max-w-[1600px] mx-auto px-6 pb-8"),
 				Div(Class("nord-surface p-10 text-center space-y-3"),
 					P(Class("text-g-hi font-medium"),
 						gomponents.Text("Aucune KB avec le(s) tag(s) « "+strings.Join(filtreTags, ", ")+" ».")),
@@ -222,7 +210,7 @@ func PageAccueil(currentPath string, kbs []kb.KB, filtreTags ...string) gomponen
 		content = append(content,
 			// état vide togglé par grz-local : des articles locaux font
 			// disparaître « Aucune KB enregistrée ».
-			Div(ID("kb-empty"), Class("max-w-6xl mx-auto px-6 pb-8"),
+			Div(ID("kb-empty"), Class("max-w-[1600px] mx-auto px-6 pb-8"),
 				Div(Class("nord-surface p-10 text-center space-y-3"),
 					P(Class("text-g-hi font-medium"), gomponents.Text("Aucune KB enregistrée.")),
 					P(Class("text-sm text-g-text"),
@@ -250,7 +238,7 @@ func PageAccueil(currentPath string, kbs []kb.KB, filtreTags ...string) gomponen
 	// filtrables, le résultat resterait trompeur).
 	content = append(content,
 		Div(ID("kb-cards"),
-			Class("max-w-6xl mx-auto px-6 pb-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"),
+			Class("max-w-[1600px] mx-auto px-6 pb-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5"),
 			gomponents.Attr("data-fuzzy-view", "grid"),
 			gomponents.If(hasFiltre, gomponents.Attr("data-tag-filtered", "1")),
 			gomponents.Group(cards),
@@ -262,7 +250,7 @@ func PageAccueil(currentPath string, kbs []kb.KB, filtreTags ...string) gomponen
 	// dans le DOM au moment de s'exécuter.
 	if hasKBs {
 		content = append(content,
-			noResultsBlock("kb-no-results", "max-w-6xl mx-auto px-6 pb-8"),
+			noResultsBlock("kb-no-results", "max-w-[1600px] mx-auto px-6 pb-8"),
 			searchScriptNode(),
 			sortScriptNode(),
 			viewToggleScriptNode(),
@@ -275,7 +263,7 @@ func PageAccueil(currentPath string, kbs []kb.KB, filtreTags ...string) gomponen
 	// est remontée dans l'en-tête ; son script reste ici, après le tiroir.
 	content = append(content, drawerShell(), localKBScriptNode())
 
-	return layout("Kally - Bases de connaissances", currentPath, content)
+	return layout("Nodus - Bases de connaissances", currentPath, content)
 }
 
 // kbCard est la carte d'une KB, canon « console » : en-tête mono non
@@ -341,20 +329,20 @@ func cardHeader(k kb.KB) gomponents.Node {
 // titre renseigné » ; extrait = lignes suivantes (text-xs, line-clamp-2).
 func cardTitleAndExcerpt(k kb.KB) gomponents.Node {
 	nodes := []gomponents.Node{}
-	titre, fallback := cardTitle(k)
-	if fallback {
+	preview := PlainCardPreview(k.Erreur, k.Notes)
+	if preview.Fallback {
 		nodes = append(nodes,
 			P(Class("relative z-0 text-sm italic font-medium text-g-text line-clamp-2 mt-2"),
-				gomponents.Text(titre)))
+				gomponents.Text(preview.Title)))
 	} else {
 		nodes = append(nodes,
 			P(Class("relative z-0 text-sm font-semibold text-g-hi line-clamp-2 mt-2"),
-				gomponents.Text(titre)))
+				gomponents.Text(preview.Title)))
 	}
-	if rest := cardExcerpt(k); rest != "" {
+	if preview.Excerpt != "" {
 		nodes = append(nodes,
 			P(Class("relative z-0 text-xs text-g-text line-clamp-2 mt-1"),
-				gomponents.Text(rest)))
+				gomponents.Text(preview.Excerpt)))
 	}
 	return gomponents.Group(nodes)
 }

@@ -99,7 +99,7 @@ func formPage(currentPath, titre, action string, champs []elements.ChampFormulai
 	}
 
 	return layout(titre, currentPath, []gomponents.Node{
-		Div(Class("max-w-6xl mx-auto px-6 py-8"),
+		Div(Class("max-w-[1600px] mx-auto px-6 py-8"),
 			Div(Class("max-w-2xl space-y-5"),
 				H1(Class("text-2xl font-semibold tracking-tight text-g-hi"), gomponents.Text(titre)),
 

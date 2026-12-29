@@ -35,13 +35,16 @@ func TestNavbarCustomThreeZones(t *testing.T) {
 	}
 }
 
-// TestNavbarCustomBrand : zone marque = logo constellation + wordmark
-// « Kally » seul (canon Nord : pas de sous-titre).
+// TestNavbarCustomBrand : zone marque = logo constellation Nodus + wordmark
+// « Nodus » seul (canon Nord : pas de sous-titre).
 func TestNavbarCustomBrand(t *testing.T) {
 	html := navbarHTML(t)
 
-	if !strings.Contains(html, ">Kally</") {
-		t.Errorf("wordmark « Kally » absent dans la zone marque:\n%s", html)
+	if !strings.Contains(html, ">Nodus</") {
+		t.Errorf("wordmark « Nodus » absent dans la zone marque:\n%s", html)
+	}
+	if strings.Contains(html, ">Kally</") {
+		t.Errorf("ancien wordmark « Kally » encore présent")
 	}
 	if strings.Contains(html, "KNOWLEDGE BASE") {
 		t.Errorf("sous-titre « KNOWLEDGE BASE » toujours présent (retiré par Nord)")
@@ -69,6 +72,12 @@ func TestNavbarCustomLogoLink(t *testing.T) {
 	if !strings.Contains(html, "var(--g-accent)") {
 		t.Errorf("nœud central du logo sans accent thématisé")
 	}
+	if !strings.Contains(html, "M12 8.75L15.25 12L12 15.25L8.75 12Z") {
+		t.Errorf("nœud central en losange du logo Nodus absent")
+	}
+	if !strings.Contains(html, "M5.5 18.5V5.5L18.5 18.5V5.5") {
+		t.Errorf("monogramme N en réseau du logo Nodus absent")
+	}
 	if !strings.Contains(html, `aria-hidden="true"`) {
 		t.Errorf("logo SVG sans aria-hidden")
 	}
@@ -77,6 +86,9 @@ func TestNavbarCustomLogoLink(t *testing.T) {
 	}
 	if !strings.Contains(html, "gap-2.5") {
 		t.Errorf("marque sans espacement serré gap-2.5 entre pictogramme et wordmark")
+	}
+	if !strings.Contains(html, `width="32" height="32"`) {
+		t.Errorf("logo Nodus non agrandi à 32 px")
 	}
 }
 
@@ -144,5 +156,76 @@ func TestNavbarCustomNoCTA(t *testing.T) {
 
 	if strings.Contains(html, "Créer une KB") {
 		t.Errorf("CTA rendu alors que NavbarPrimary est vide")
+	}
+}
+
+// TestIsNavActive : état actif par rubrique — Journal couvre ses
+// sous-routes, Accueil couvre les routes KB sauf le graphe (rubrique
+// dédiée), Graphe reste exact.
+func TestIsNavActive(t *testing.T) {
+	cases := []struct {
+		href    string
+		current string
+		want    bool
+	}{
+		{"/", "/", true},
+		{"/", "/kb/detail", true},
+		{"/", "/kb/search", true},
+		{"/", "/kb/new", true},
+		{"/", "/kb/new/quick", true},
+		{"/", "/kb/edit", true},
+		{"/", "/kb/graph", false},
+		{"/", "/journal", false},
+		{"/journal", "/journal", true},
+		{"/journal", "/journal/2026-11-04", true},
+		{"/journal", "/journal/search", true},
+		{"/journal", "/journal/new", true},
+		{"/journal", "/journalx", false},
+		{"/journal", "/", false},
+		{"/kb/graph", "/kb/graph", true},
+		{"/kb/graph", "/kb/graph/extra", false},
+		{"/kb/graph", "/kb/detail", false},
+		{"/kb/graph", "/", false},
+	}
+	for _, tc := range cases {
+		if got := isNavActive(tc.href, tc.current); got != tc.want {
+			t.Errorf("isNavActive(%q, %q) = %v, want %v", tc.href, tc.current, got, tc.want)
+		}
+	}
+}
+
+// TestNavbarActiveStateOnSubroutes : l'item actif est conservé sur les
+// sous-routes (desktop + mobile = 2 occurrences du soulignement).
+func TestNavbarActiveStateOnSubroutes(t *testing.T) {
+	items := []NavbarElements{
+		{Label: "Accueil", Href: "/"},
+		{Label: "Journal", Href: "/journal"},
+		{Label: "Graphe", Href: "/kb/graph"},
+	}
+	cases := []struct {
+		name     string
+		current  string
+		wantHref string
+	}{
+		{name: "journal daté", current: "/journal/2026-11-04", wantHref: "/journal"},
+		{name: "recherche journal", current: "/journal/search", wantHref: "/journal"},
+		{name: "détail KB", current: "/kb/detail", wantHref: "/"},
+		{name: "recherche KB", current: "/kb/search", wantHref: "/"},
+		{name: "création KB", current: "/kb/new", wantHref: "/"},
+		{name: "édition KB", current: "/kb/edit", wantHref: "/"},
+		{name: "graphe", current: "/kb/graph", wantHref: "/kb/graph"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			html := renderHTML(t, NavbarCustom(items, tc.current, NavbarPrimary{Label: "Créer une KB", Href: "/kb/new"}))
+			if got := strings.Count(html, "after:bg-g-cyan"); got != 2 {
+				t.Errorf("soulignement actif = %d occurrences, want 2 (desktop + mobile) :\n%s", got, html)
+			}
+			// Le lien attendu porte la classe active ; les autres non.
+			activeLink := `<a href="` + tc.wantHref + `" class="relative py-2 text-g-hi font-medium`
+			if !strings.Contains(html, activeLink) {
+				t.Errorf("lien %q non marqué actif sur %q :\n%s", tc.wantHref, tc.current, html)
+			}
+		})
 	}
 }

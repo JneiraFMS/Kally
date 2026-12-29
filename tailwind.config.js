@@ -1,5 +1,5 @@
 /**
- * Palette Kally « Nord » (Nord Dark / Nord Light) — source de vérité :
+ * Palette Nodus « Nord » (Nord Dark / Nord Light) — source de vérité :
  * html/pages/palette.go (tests : TestTailwindConfigMatchesPalette
  * interdisent la dérive).
  *

@@ -348,7 +348,7 @@ if (messageZone && window.MutationObserver) {
 window.setTimeout(syncFieldErrors, 0);
 })();`
 
-// glanceBodyStyle : feuille inline Kally — design system Nord (Nord Dark &
+// glanceBodyStyle : feuille inline Nodus — design system Nord (Nord Dark &
 // Nord Light) : base/accessibilité, composants réutilisables (boutons,
 // champs, cartes KB), rendu markdown (.md) et coloration Chroma. Toutes les
 // couleurs passent par les tokens var(--g-*) définis dans palette.go ; la
@@ -592,6 +592,14 @@ select.field-error:focus-visible {
    d'effacement et le raccourci « / » à droite. */
 .nord-input.nord-search {
 	padding: 0.625rem 7.5rem 0.625rem 2.5rem;
+}
+/* Le champ de recherche a son propre bouton « × » : masquer le bouton natif
+   WebKit qui ferait doublon. */
+.nord-search::-webkit-search-cancel-button,
+.nord-search::-webkit-search-decoration {
+	-webkit-appearance: none;
+	appearance: none;
+	display: none;
 }
 /* Sélecteur compact (tri de l'accueil). */
 .nord-input.nord-select {
@@ -1072,7 +1080,7 @@ func toastRegion() gomponents.Node {
 }
 
 // layout assemble la structure HTML commune (head, scripts, navbar)
-// avec le thème Kally commutable (Nord dark par défaut, Nord light).
+// avec le thème Nodus commutable (Nord dark par défaut, Nord light).
 func layout(title string, currentPath string, content []gomponents.Node) gomponents.Node {
 	return components.HTML5(components.HTML5Props{
 		Title:    title,

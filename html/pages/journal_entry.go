@@ -17,14 +17,14 @@ func PageJournalEntry(currentPath string, page dto.JournalEntryPage) gomponents.
 	date := entry.Date
 
 	content := []gomponents.Node{
-		Div(Class("max-w-6xl mx-auto px-6 pt-5"),
+		Div(Class("max-w-[1600px] mx-auto px-6 pt-5"),
 			Div(Class("max-w-3xl flex justify-end gap-2"),
 				secondaryAction("/journal/"+date+"/edit", "Modifier"),
 				secondaryAction("/journal", "Retour"),
 				deleteJournalButton(date),
 			),
 		),
-		Div(Class("max-w-6xl mx-auto px-6 pb-6"),
+		Div(Class("max-w-[1600px] mx-auto px-6 pb-6"),
 			Div(Class("max-w-3xl bg-g-widget rounded-xl border border-g-border px-8 py-8 space-y-6"),
 				H1(Class("text-2xl font-semibold tracking-tight text-g-hi"),
 					Time(gomponents.Attr("datetime", date), gomponents.Text(formatDateFR(date)))),
@@ -72,7 +72,7 @@ func journalNav(page dto.JournalEntryPage) gomponents.Node {
 	} else {
 		next = Span(Class("px-3 py-1.5 text-xs opacity-0 select-none"), gomponents.Text("Jour suivant ›"))
 	}
-	return Div(Class("max-w-6xl mx-auto px-6 pb-12"),
+	return Div(Class("max-w-[1600px] mx-auto px-6 pb-12"),
 		Div(Class("max-w-3xl flex justify-between"), prev, next),
 	)
 }

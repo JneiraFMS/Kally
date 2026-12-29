@@ -113,7 +113,7 @@ func TestKbTableDenseView(t *testing.T) {
 	// À l'affichage, le conteneur reste aligné (mx-auto) mais plus large
 	// que la grille : le tableau dense tient ses 6 colonnes sans garnir les
 	// lignes. `hidden` est seulement togglé par la bascule.
-	if !strings.Contains(html, `id="kb-table" class="hidden max-w-6xl mx-auto px-6 pb-8"`) {
+	if !strings.Contains(html, `id="kb-table" class="hidden max-w-[1600px] mx-auto px-6 pb-8"`) {
 		t.Errorf("conteneur tableau sans largeur/cadre: conteneur moins large que depuis sa création")
 	}
 	// Le tableau dense vit dans une surface carte arrondie et bordée.
@@ -224,5 +224,67 @@ func TestKbTableRowTitreSansTitre(t *testing.T) {
 
 	if !strings.Contains(html, "Sans titre renseigné") {
 		t.Errorf("colonne Titre sans libellé de repli :\n%s", html)
+	}
+}
+
+// TestKbCardPlainTextPreviewForNotesFallback : une KB sans Erreur rend son
+// titre/extrait de repli en texte brut — plus de heading « ## » ni de pipes
+// markdown dans la carte.
+func TestKbCardPlainTextPreviewForNotesFallback(t *testing.T) {
+	notes := "## 1. Transactions SAP essentielles\n\n| Transaction | Fonction | Utilisation |\n| --- | --- | --- |\n| ME21N | Créer | Achat |"
+	k, err := kb.NewKB("KB-0001", "", notes, "", "mm")
+	if err != nil {
+		t.Fatalf("NewKB(): %v", err)
+	}
+
+	html := renderedPage(t, kbCard(k))
+
+	for _, want := range []string{
+		"1. Transactions SAP essentielles",
+		"Transaction · Fonction · Utilisation",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("carte sans texte brut %q :\n%s", want, html)
+		}
+	}
+	for _, unwanted := range []string{"## 1.", "| Transaction", "| ---"} {
+		if strings.Contains(html, unwanted) {
+			t.Errorf("carte expose encore du markdown brut %q :\n%s", unwanted, html)
+		}
+	}
+}
+
+// TestKbCardKeepsRawErrorTrace : l'Erreur reste une trace brute, jamais
+// nettoyée comme du markdown (les « *** » sont significatifs).
+func TestKbCardKeepsRawErrorTrace(t *testing.T) {
+	k, err := kb.NewKB("KB-0001", "Material *** not maintained\nstack line", "notes", "", "mm")
+	if err != nil {
+		t.Fatalf("NewKB(): %v", err)
+	}
+
+	html := renderedPage(t, kbCard(k))
+
+	for _, want := range []string{"Material *** not maintained", "stack line"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("trace Erreur brute altérée, %q absent :\n%s", want, html)
+		}
+	}
+}
+
+// TestKbTableRowTitreFallbackNotesCleansMarkdown : la colonne Titre du
+// tableau consomme le même preview texte brut que la carte.
+func TestKbTableRowTitreFallbackNotesCleansMarkdown(t *testing.T) {
+	k, err := kb.NewKB("KB-0003", "", "## Titre nettoyé\nsuite", "", "mm")
+	if err != nil {
+		t.Fatalf("NewKB(): %v", err)
+	}
+
+	html := renderedPage(t, kbTableRow(k))
+
+	if !strings.Contains(html, `max-w-2xl truncate">Titre nettoyé</div>`) {
+		t.Errorf("colonne Titre sans titre texte brut :\n%s", html)
+	}
+	if strings.Contains(html, "## Titre") {
+		t.Errorf("colonne Titre expose encore le heading markdown :\n%s", html)
 	}
 }

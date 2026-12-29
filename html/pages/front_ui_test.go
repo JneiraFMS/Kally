@@ -290,3 +290,19 @@ func TestNordSelectFullWidthOverride(t *testing.T) {
 		t.Errorf("le sélecteur Tag de /kb/search ne porte plus nord-select + w-full:\n%s", search)
 	}
 }
+
+// TestSearchInputHidesWebKitCancelButton : le champ type=search ne doit pas
+// afficher le bouton d'effacement natif WebKit en plus du « × » custom.
+func TestSearchInputHidesWebKitCancelButton(t *testing.T) {
+	html := renderedPage(t, layout("T", "/", nil))
+	rule := cssRuleBody(t, html, ".nord-search::-webkit-search-cancel-button")
+	for _, want := range []string{
+		"::-webkit-search-decoration",
+		"-webkit-appearance: none",
+		"display: none",
+	} {
+		if !strings.Contains(rule, want) {
+			t.Errorf("règle de masquage du bouton natif sans %q :\n%s", want, rule)
+		}
+	}
+}

@@ -80,6 +80,9 @@ func TestKBLocalHandlerParseReturnsFields(t *testing.T) {
 		Tags       []string `json:"tags"`
 		Module     string   `json:"module"`
 		TCodes     []string `json:"tcodes"`
+		Title      string   `json:"title"`
+		Excerpt    string   `json:"excerpt"`
+		Fallback   bool     `json:"fallback"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &parsed); err != nil {
 		t.Fatalf("Parse() JSON: %v", err)
@@ -94,6 +97,76 @@ func TestKBLocalHandlerParseReturnsFields(t *testing.T) {
 	}
 	if len(parsed.TCodes) != 1 || parsed.TCodes[0] != "ME22N" {
 		t.Errorf("Parse() tcodes = %v, want [ME22N]", parsed.TCodes)
+	}
+	if parsed.Title != "trace" || parsed.Excerpt != "" || parsed.Fallback {
+		t.Errorf("Parse() preview = {title:%q excerpt:%q fallback:%v}, want {trace \"\" false}", parsed.Title, parsed.Excerpt, parsed.Fallback)
+	}
+}
+
+// TestKBLocalHandlerParseCardPreviewFromMarkdownNotes : le parse local
+// expose title/excerpt/fallback calculés par le helper Go partagé — le
+// clone JS ne dérive plus les titres/extraits du markdown.
+func TestKBLocalHandlerParseCardPreviewFromMarkdownNotes(t *testing.T) {
+	h := newTestLocalHandler(newFakeRepo())
+	raw := "# KB-0007\n\n## Erreur\n\n## Notes\n\\## 1. Transactions SAP essentielles\n\n| Transaction | Fonction |\n| --- | --- |\n| ME21N | Achat |\n\n## Résolution\nfix\n"
+	req := httptest.NewRequest("POST", "/kb/local/parse", strings.NewReader(raw))
+	req.Header.Set("Content-Type", "text/markdown; charset=utf-8")
+	w := httptest.NewRecorder()
+
+	h.Parse(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("Parse() status = %d (body: %s)", w.Code, w.Body.String())
+	}
+	var parsed struct {
+		Title    string `json:"title"`
+		Excerpt  string `json:"excerpt"`
+		Fallback bool   `json:"fallback"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("Parse() JSON: %v", err)
+	}
+	if parsed.Title != "1. Transactions SAP essentielles" {
+		t.Errorf("Parse() title = %q, want %q", parsed.Title, "1. Transactions SAP essentielles")
+	}
+	if parsed.Excerpt != "Transaction · Fonction" {
+		t.Errorf("Parse() excerpt = %q, want %q", parsed.Excerpt, "Transaction · Fonction")
+	}
+	if !parsed.Fallback {
+		t.Errorf("Parse() fallback = false, want true (titre issu des Notes)")
+	}
+}
+
+// TestKBLocalHandlerParseCardPreviewKeepsRawError : l'Erreur locale reste
+// brute (aucun nettoyage markdown) et alimente title/excerpt.
+func TestKBLocalHandlerParseCardPreviewKeepsRawError(t *testing.T) {
+	h := newTestLocalHandler(newFakeRepo())
+	raw := "# KB-0008\n\n## Erreur\nMaterial *** not maintained\nligne suivante\n\n## Notes\nnotes\n\n## Résolution\nfix\n"
+	req := httptest.NewRequest("POST", "/kb/local/parse", strings.NewReader(raw))
+	req.Header.Set("Content-Type", "text/markdown; charset=utf-8")
+	w := httptest.NewRecorder()
+
+	h.Parse(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("Parse() status = %d (body: %s)", w.Code, w.Body.String())
+	}
+	var parsed struct {
+		Title    string `json:"title"`
+		Excerpt  string `json:"excerpt"`
+		Fallback bool   `json:"fallback"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("Parse() JSON: %v", err)
+	}
+	if parsed.Title != "Material *** not maintained" {
+		t.Errorf("Parse() title = %q, want trace brute intacte", parsed.Title)
+	}
+	if parsed.Excerpt != "ligne suivante" {
+		t.Errorf("Parse() excerpt = %q, want %q", parsed.Excerpt, "ligne suivante")
+	}
+	if parsed.Fallback {
+		t.Errorf("Parse() fallback = true, want false (titre issu de l'Erreur)")
 	}
 }
 

@@ -18,7 +18,7 @@ import (
 // plus ancien, filtrable par la recherche fuzzy partagée (100 % client).
 func PageJournal(currentPath string, page dto.JournalPage) gomponents.Node {
 	content := []gomponents.Node{
-		Div(Class("max-w-6xl mx-auto px-6 py-8 flex items-center justify-between gap-4 flex-wrap"),
+		Div(Class("max-w-[1600px] mx-auto px-6 py-8 flex items-center justify-between gap-4 flex-wrap"),
 			H1(Class("text-2xl font-semibold tracking-tight text-g-hi"), gomponents.Text("Journal")),
 			Div(Class("flex items-center gap-2"),
 				A(Href("/journal/new"),
@@ -31,7 +31,7 @@ func PageJournal(currentPath string, page dto.JournalPage) gomponents.Node {
 				),
 			),
 		),
-		Div(Class("max-w-6xl mx-auto px-6 pb-8 space-y-4"), gomponents.Group(append(
+		Div(Class("max-w-[1600px] mx-auto px-6 pb-8 space-y-4"), gomponents.Group(append(
 			[]gomponents.Node{
 				todayCard(page.Today, page.TodayExists),
 				journalComposer(page),
