@@ -74,6 +74,21 @@ func (h *KBLocalHandler) Parse(w http.ResponseWriter, r *http.Request) {
 		Tags       []string `json:"tags"`
 		Module     string   `json:"module"`
 		TCodes     []string `json:"tcodes"`
+		Title      string   `json:"title"`
+		Excerpt    string   `json:"excerpt"`
+		Fallback   bool     `json:"fallback"`
+		Titre      string   `json:"titre"`
+		Link       string   `json:"link"`
+	}
+	preview := pages.PlainCardPreview(parsed.Erreur, parsed.Notes)
+	if parsed.Titre != "" {
+		preview = pages.CardPreview{Title: parsed.Titre, Excerpt: preview.Excerpt}
+	}
+	module := parsed.Module
+	if module == "" {
+		module = pages.ModuleSAPFor(parsed.Tags)
+	} else if len(module) == 2 || len(module) == 3 || len(module) == 4 {
+		module = "SAP " + module
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
@@ -84,8 +99,13 @@ func (h *KBLocalHandler) Parse(w http.ResponseWriter, r *http.Request) {
 		Notes:      parsed.Notes,
 		Resolution: parsed.Resolution,
 		Tags:       parsed.Tags,
-		Module:     pages.ModuleSAPFor(parsed.Tags),
-		TCodes:     pages.TCodesFor(parsed.Notes, parsed.Resolution),
+		Module:     module,
+		TCodes:     parsed.TCodes,
+		Title:      preview.Title,
+		Excerpt:    preview.Excerpt,
+		Fallback:   preview.Fallback,
+		Titre:      parsed.Titre,
+		Link:       parsed.Link,
 	}); err != nil {
 		log.Printf("encode parsed local kb: %v", err)
 	}

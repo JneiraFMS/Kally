@@ -1,54 +1,15 @@
 package pages
 
 import (
-	"sort"
 	"strings"
-
-	"grz/html/elements"
 
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/components"
 	. "maragu.dev/gomponents/html"
 )
 
-var navElements = []elements.NavbarElements{
-	{Label: "Accueil", Href: "/"},
-	{Label: "Journal", Href: "/journal"},
-	{Label: "Graphe", Href: "/kb/graph"},
-}
-
-// themeCSSRules construit les blocs `:root` (dark, par défaut) et
-// `[data-theme="light"]` depuis les deux palettes : les tokens g-* sont des
-// variables CSS, la bascule claire/sombre ne change QUE ces var (la feuille
-// Tailwind générée les référence, aucune hex utile en dur). Ordre
-// déterministe (clés triées) pour un rendu et des tests stables.
-func themeCSSRules() string {
-	themes := []struct {
-		selector string
-		vars     ThemeVars
-		scheme   string
-	}{
-		{selector: ":root", vars: paletteDark, scheme: "dark"},
-		{selector: `[data-theme="light"]`, vars: paletteLight, scheme: "light"},
-	}
-	var sb strings.Builder
-	for _, th := range themes {
-		sb.WriteString(th.selector + "{" + "color-scheme: " + th.scheme + ";")
-		names := make([]string, 0, len(th.vars))
-		for name := range th.vars {
-			names = append(names, name)
-		}
-		sort.Strings(names)
-		for _, name := range names {
-			sb.WriteString("--" + name + ":" + th.vars[name] + ";")
-		}
-		sb.WriteString("}")
-	}
-	return sb.String()
-}
-
 // themeInitScript : anti-FOUC — applique data-theme sur <html> AVANT le
-// chargement de la feuille CSS (préférence mémorisée, sinon le préférence
+// chargement des feuilles CSS (préférence mémorisée, sinon préférence
 // système). Marqueur grz-theme-init.
 const themeInitScript = `/* grz-theme-init */
 (function () {
@@ -61,200 +22,340 @@ if (t !== "light" && t !== "dark") {
 document.documentElement.dataset.theme = t;
 })();`
 
-// themeToggleScript : bascule clair/sombre au clic sur #theme-toggle
-// (persisté en localStorage, appliqué sans rechargement grâce aux var CSS).
-const themeToggleScript = `/* grz-theme-toggle */
-(function () {
-"use strict";
-var button = document.getElementById("theme-toggle");
-if (!button) return;
-button.addEventListener("click", function () {
-	var next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
-	document.documentElement.dataset.theme = next;
-	try { localStorage.setItem("grz-theme", next); } catch (e) {}
-});
-})();`
-
-// glanceBodyStyle : style global du corps (fond obsidienne + typo + focus
-// clavier visible) et styles markdown des fiches (.md) — consommés via les
-// var(--g-*). La feuille des classes utilitaires, générée hors-ligne par
-// tools/build-css.sh, est servie à /assets/tailwind.css.
-const glanceBodyStyle = `html { scrollbar-gutter: stable; }
-/* Polices variables self-hosted (web/assets/fonts via go:embed, servies à
-   /assets/fonts/) : Plus Jakarta Sans (corps) et JetBrains Mono
-   (identifiants, T-codes, compteurs). font-display: swap : le texte
-   s'affiche immédiatement en stack système puis bascule. */
-@font-face {
-	font-family: "Plus Jakarta Sans";
-	src: url("/assets/fonts/plus-jakarta-sans.woff2") format("woff2");
-	font-weight: 200 800;
-	font-style: normal;
-	font-display: swap;
-}
-@font-face {
-	font-family: "JetBrains Mono";
-	src: url("/assets/fonts/jetbrains-mono.woff2") format("woff2");
-	font-weight: 100 800;
-	font-style: normal;
-	font-display: swap;
-}
-/* Famille des polices : la config Tailwind générée par le script de build
-   produit les mêmes stacks pour font-sans / font-mono. */
-body {
-	background-color: var(--g-bg);
-	color: var(--g-text);
-	font: 14px/1.6 "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-	-webkit-font-smoothing: antialiased;
-}
-::selection { background: rgba(178, 137, 0, 0.30); }
-a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible {
-	outline: 2px solid var(--g-cyan);
-	outline-offset: 2px;
-}
-/* Champ signalé fautif par la validation (classe posée par kb_handler) :
-   contour d'erreur thémé, prioritaire sur le contour de focus clavier. */
-input.field-error, textarea.field-error,
-input.field-error:focus-visible, textarea.field-error:focus-visible {
-	outline: 2px solid var(--g-negative-text);
-	outline-offset: 2px;
-}
-/* Loupe de la barre de recherche (command palette) : décorative, posée à
-   gauche du champ — la classe .fuzzy-loupe vient avec le svg. */
-.fuzzy-loupe {
-	position: absolute; z-index: 1; left: 0.75rem; top: 50%;
-	transform: translateY(-50%);
-	color: var(--g-muted); pointer-events: none;
+// activeNavKey retourne la clé de navigation active pour currentPath.
+func activeNavKey(currentPath string) string {
+	switch {
+	case currentPath == "/kb/graph":
+		return "graph"
+	case currentPath == "/cheatsheet":
+		return "cheat"
+	case currentPath == "/journal" || strings.HasPrefix(currentPath, "/journal/"):
+		return "journal"
+	default:
+		return "kb"
+	}
 }
 
-/* Bouton de bascule de thème, dans la navbar : la zone cliquable vient des
-   classes utilitaires (px-2 py-3), la règle ne doit pas écraser le padding. */
-#theme-toggle {
-	color: var(--g-text);
-	background: none; border: none; cursor: pointer;
-	font: inherit;
-}
-#theme-toggle:hover { color: var(--g-hi); }
-#theme-toggle:focus-visible { outline: 2px solid var(--g-cyan); outline-offset: 2px; }
-
-/* Sections markdown des fiches (classe md) : épaisseur réduite, fonds
-   blocs, code mono, liens accentués — thème via var(--g-*). */
-/* Pas de débordement horizontal : les mots très longs (URL, jetons) se
-   replient à la place. hérite aux balises enfants. */
-.md { overflow-wrap: anywhere; }
-.md p { margin: 0.25rem 0; }
-.md ul, .md ol { margin: 0.25rem 0; padding-left: 1.25rem; }
-.md ul { list-style: disc; }
-.md ol { list-style: decimal; }
-.md h1 { font-size: 1.15rem; font-weight: 600; color: var(--g-hi); margin: 0.5rem 0 0.25rem; }
-.md h2 { font-size: 1.05rem; font-weight: 600; color: var(--g-hi); margin: 0.5rem 0 0.25rem; }
-.md h3 { font-size: 0.95rem; font-weight: 600; color: var(--g-hi); margin: 0.5rem 0 0.25rem; }
-.md code {
-	font: 12px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-	color: var(--g-hi); background: var(--g-code);
-	padding: 0.1rem 0.3rem; border-radius: 0.25rem;
-}
-.md pre {
-	background: var(--g-code); color: var(--g-hi);
-	border: 1px solid var(--g-border);
-	border-radius: 0.5rem; padding: 0.75rem 1rem; margin: 0.5rem 0;
-	font: 12px/1.5 "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-	/* Page détail : les longues lignes se replient, jamais de barre
-	   de défilement horizontale. */
-	white-space: pre-wrap; overflow-wrap: anywhere;
-}
-.md pre code { background: none; padding: 0; color: inherit; }
-.md-code-block { position: relative; }
-.md-code-block pre { padding-top: 2.5rem; }
-.md-code-copy {
-	position: absolute; z-index: 1; top: 0.45rem; right: 0.5rem;
-	border: 1px solid var(--g-border); border-radius: 0.375rem;
-	min-width: 2rem; min-height: 2rem;
-	display: flex; align-items: center; justify-content: center;
-	padding: 0.3rem;
-	background: var(--g-block); color: var(--g-text);
-	font: 11px ui-sans-serif, system-ui, sans-serif;
-	cursor: pointer;
-}
-.md-code-copy:hover { color: var(--g-hi); }
-.md-code-copy:focus-visible { outline: 2px solid var(--g-cyan); outline-offset: 2px; }
-.md-code-copy:disabled { cursor: wait; opacity: 0.7; }
-.md a { color: var(--g-accent-text); text-decoration: underline; }
-.md img {
-	max-width: 100%;
-	height: auto;
-	border-radius: 0.5rem;
-	margin: 0.5rem 0;
-}
-.md a.wikilink { text-underline-offset: 2px; }
-.md a.wikilink-missing {
-	color: var(--g-negative-text);
-	text-decoration-style: dashed;
-}
-.md blockquote {
-	border-left: 2px solid var(--g-sep); padding-left: 0.75rem;
-	color: var(--g-text); margin: 0.25rem 0;
-}
-/* Tableaux markdown (extension Table goldmark) : bordures fines thémées,
-   cellules pads. display:block + overflow-x:auto : un tableau large défile
-   horizontalement au lieu de déborder de la fiche. */
-.md table {
-	display: block;
-	max-width: 100%;
-	overflow-x: auto;
-	border-collapse: collapse;
-	margin: 0.5rem 0;
-}
-.md th, .md td {
-	text-align: left;
-	border: 1px solid var(--g-border);
-	padding: 0.375rem 0.6rem;
-}
-.md th {
-	background: var(--g-block);
-	color: var(--g-hi);
-	font-weight: 600;
+// navHrefFor : route principale associée à une clé de navigation.
+func navHrefFor(key string) string {
+	switch key {
+	case "graph":
+		return "/kb/graph"
+	case "journal":
+		return "/journal"
+	case "cheat":
+		return "/cheatsheet"
+	default:
+		return "/"
+	}
 }
 
-/* Coloration syntaxique (Chroma, mode classes) : familles token couvertes,
-   le reste hérite de la couleur du texte. Tokens g-syn-* calibrés pour
-   >= 4.5:1 sur g-code (les accents bruts g-cyan/g-positive/g-text
-   échoueraient sur cette surface plus claire).
-   NB: kd/kv/kt/kr = variantes de mots-clés ; fm = fonction/méthode ;
-   ss/sa = chaîne spéciale ; mb/mx = nombres ; nv = variable. */
-.chroma-k, .chroma-kd, .chroma-kn, .chroma-kp, .chroma-kr, .chroma-kv,
-.chroma-kt, .chroma-ow, .chroma-kc { color: var(--g-syn-keyword); font-weight: 600; }
-.chroma-s, .chroma-s1, .chroma-s2, .chroma-sd, .chroma-se, .chroma-si,
-.chroma-sx, .chroma-ss, .chroma-sa, .chroma-m, .chroma-mi, .chroma-mf,
-.chroma-mh, .chroma-mb, .chroma-mx, .chroma-mo, .chroma-il { color: var(--g-syn-string); }
-.chroma-c, .chroma-c1, .chroma-ch, .chroma-cm, .chroma-cs, .chroma-cp,
-.chroma-cd { color: var(--g-syn-comment); font-style: italic; }
-.chroma-nf, .chroma-fm, .chroma-na { color: var(--g-hi); font-weight: 600; }
-.chroma-nc, .chroma-nb, .chroma-no, .chroma-nn { color: var(--g-hi); font-weight: 600; }
-.chroma-nv, .chroma-o { color: var(--g-hi); }
-.chroma-err, .chroma-w { color: var(--g-syn-error); }`
+// routeSubCrumb retourne le libellé du sous-écran (Nouvelle fiche, Modifier,
+// Recherche…) ou "" si la route est une vue de premier niveau.
+func routeSubCrumb(currentPath string) string {
+	switch {
+	case currentPath == "/kb/new" || currentPath == "/kb/new/quick":
+		return "Nouvelle fiche"
+	case currentPath == "/kb/edit":
+		return "Modifier"
+	case currentPath == "/kb/search":
+		return "Recherche"
+	case currentPath == "/kb/detail":
+		return "Détail"
+	case currentPath == "/journal/new":
+		return "Nouvelle entrée"
+	case currentPath == "/journal/search":
+		return "Recherche"
+	case strings.HasPrefix(currentPath, "/journal/") && strings.HasSuffix(currentPath, "/edit"):
+		return "Modifier"
+	default:
+		return ""
+	}
+}
 
-// layout assemble la structure HTML commune (head, scripts, navbar)
-// avec le thème Kally commutable (obsidienne par défaut).
+// breadcrumb construit le fil d'Ariane « Nodus / Vue / [Sous-écran] / [Tag] ».
+func breadcrumb(currentPath string, extra []string) gomponents.Node {
+	key := activeNavKey(currentPath)
+	viewLabel := navLabel(key)
+	items := []gomponents.Node{
+		A(Href("/"), Class("crumb-link"), gomponents.Text("Nodus")),
+	}
+	addSep := func() {
+		items = append(items, Span(Class("crumb-sep"), gomponents.Attr("aria-hidden", "true"), gomponents.Text("/")))
+	}
+	addSep()
+	sub := routeSubCrumb(currentPath)
+	homeTag := len(extra) > 0 && key == "kb" && (currentPath == "/" || currentPath == "")
+	switch {
+	case sub != "":
+		items = append(items, A(Href(navHrefFor(key)), Class("crumb-link"), gomponents.Text(viewLabel)))
+		addSep()
+		items = append(items, Span(Class("crumb-current"), gomponents.Attr("aria-current", "page"), gomponents.Text(sub)))
+		if len(extra) > 0 {
+			addSep()
+			items = append(items, Span(Class("crumb-tag"), gomponents.Text(strings.Join(extra, " · "))))
+		}
+	case homeTag:
+		items = append(items, A(Href("/"), Class("crumb-link"), gomponents.Text(viewLabel)))
+		addSep()
+		items = append(items, Span(Class("crumb-current"), gomponents.Attr("aria-current", "page"), gomponents.Text(strings.Join(extra, " · "))))
+	default:
+		items = append(items, Span(Class("crumb-current"), gomponents.Attr("aria-current", "page"), gomponents.Text(viewLabel)))
+		if len(extra) > 0 {
+			addSep()
+			items = append(items, Span(Class("crumb-tag"), gomponents.Text(strings.Join(extra, " · "))))
+		}
+	}
+	return Nav(Class("breadcrumb"), gomponents.Attr("aria-label", "Fil d'Ariane"), gomponents.Group(items))
+}
+
+func navLabel(key string) string {
+	switch key {
+	case "graph":
+		return "Graphe"
+	case "journal":
+		return "Journal"
+	case "cheat":
+		return "Aide-mémoire SAP"
+	default:
+		return "Fiches KB"
+	}
+}
+
+// sidebarNavItem rend un lien de navigation latérale avec compteur optionnel.
+func sidebarNavItem(key, label, href, icon string, countAttr string, active bool) gomponents.Node {
+	var count gomponents.Node
+	if countAttr != "" {
+		count = Span(Class("nav-count tabular"), Data("nav-count", countAttr), gomponents.Attr("aria-hidden", "true"))
+	}
+	attrs := []gomponents.Node{
+		Href(href),
+		Class("nav-item"),
+	}
+	if active {
+		attrs = append(attrs, gomponents.Attr("aria-current", "page"))
+	}
+	var iconNode gomponents.Node
+	switch icon {
+	case "book":
+		iconNode = iconBook(18)
+	case "graph":
+		iconNode = iconGraph(18)
+	case "journal":
+		iconNode = iconJournal(18)
+	case "cheat":
+		iconNode = iconCheat(18)
+	}
+	attrs = append(attrs, iconNode, Span(Class("nav-label-text"), gomponents.Text(label)))
+	if countAttr != "" {
+		attrs = append(attrs, count)
+	}
+	return A(attrs...)
+}
+
+// sidebar assemble la barre latérale fixe (240 px desktop, tiroir mobile).
+func sidebar(currentPath string) gomponents.Node {
+	active := activeNavKey(currentPath)
+	themeButton := Button(
+		Type("button"),
+		ID("theme-toggle"),
+		Class("theme-toggle"),
+		Data("theme-toggle", "1"),
+		gomponents.Attr("aria-label", "Changer de thème"),
+		Span(Class("theme-icon theme-icon-sun"), iconSun(18)),
+		Span(Class("theme-icon theme-icon-moon"), iconMoon(18)),
+		Span(Class("theme-toggle-text"),
+			Span(Class("theme-toggle-name"), Data("theme-name", "1"), gomponents.Text("Snow Storm")),
+			Span(Class("theme-toggle-mode"), Data("theme-mode", "1"), gomponents.Text("Clair")),
+		),
+	)
+
+	return Aside(
+		Class("sidebar"),
+		ID("sidebar"),
+		gomponents.Attr("aria-label", "Navigation principale"),
+		Div(Class("sidebar-brand"),
+			A(Href("/"),
+				Class("brand-link"),
+				gomponents.Attr("aria-label", "Nodus — Accueil"),
+				logoNodus(),
+				Span(Class("brand-name"), gomponents.Text("Nodus")),
+			),
+		),
+		Button(
+			Type("button"),
+			Class("sidebar-search"),
+			Data("open-palette", "1"),
+			gomponents.Attr("aria-label", "Ouvrir la recherche et la palette de commandes"),
+			iconSearch(16),
+			Span(Class("sidebar-search-label"), gomponents.Text("Rechercher…")),
+			gomponents.El("kbd", Class("kbd"), gomponents.Text("⌘K")),
+		),
+		Nav(Class("sidebar-nav"), gomponents.Attr("aria-label", "Navigation"),
+			P(Class("nav-section-label"), gomponents.Text("Espace de travail")),
+			Div(Class("nav-group"),
+				sidebarNavItem("kb", "Fiches KB", "/", "book", "kb", active == "kb"),
+				sidebarNavItem("graph", "Graphe", "/kb/graph", "graph", "", active == "graph"),
+				sidebarNavItem("journal", "Journal", "/journal", "journal", "journal", active == "journal"),
+				sidebarNavItem("cheat", "Aide-mémoire SAP", "/cheatsheet", "cheat", "", active == "cheat"),
+			),
+			P(Class("nav-section-label"), gomponents.Text("Tags")),
+			Div(ID("sidebar-tags"), Class("sidebar-tags"),
+				gomponents.Attr("data-sidebar-tags", "1"),
+			),
+		),
+		Div(Class("sidebar-foot"),
+			PageLocalBar(),
+			themeButton,
+		),
+	)
+}
+
+// topbar : barre supérieure unique sticky (56px) — menu mobile, fil
+// d'Ariane, recherche/thème sur mobile et UN SEUL bouton primaire
+// « + Nouvelle fiche » (jamais dupliqué ailleurs).
+func topbar(currentPath string, extraCrumbs []string) gomponents.Node {
+	return Header(Class("topbar"),
+		Button(
+			Type("button"),
+			ID("sidebar-toggle"),
+			Class("icon-btn sidebar-toggle"),
+			Data("sidebar-toggle", "1"),
+			gomponents.Attr("aria-label", "Ouvrir la navigation"),
+			gomponents.Attr("aria-controls", "sidebar"),
+			gomponents.Attr("aria-expanded", "false"),
+			iconMenu(18),
+		),
+		breadcrumb(currentPath, extraCrumbs),
+		Div(Class("topbar-actions"),
+			Button(
+				Type("button"),
+				Class("icon-btn topbar-icon"),
+				Data("open-palette", "1"),
+				gomponents.Attr("aria-label", "Rechercher"),
+				iconSearch(18),
+			),
+			Button(
+				Type("button"),
+				Class("icon-btn topbar-icon theme-mobile"),
+				Data("theme-toggle", "1"),
+				gomponents.Attr("aria-label", "Changer de thème"),
+				Span(Class("theme-icon theme-icon-sun"), iconSun(18)),
+				Span(Class("theme-icon theme-icon-moon"), iconMoon(18)),
+			),
+			A(Href("/kb/new"),
+				Class("btn btn-primary topbar-cta"),
+				iconPlus(16),
+				Span(gomponents.Text("Nouvelle fiche")),
+			),
+		),
+	)
+}
+
+// commandPalette : modale centrée de la palette ⌘K (remplie et pilotée par
+// app.js : résultats, clavier ↑/↓/Entrée/Échap).
+func commandPalette() gomponents.Node {
+	return Div(
+		ID("palette-backdrop"),
+		Class("palette-backdrop"),
+		gomponents.Attr("hidden"),
+		Data("palette-backdrop", "1"),
+		Div(
+			ID("command-palette"),
+			Class("palette"),
+			gomponents.Attr("role", "dialog"),
+			gomponents.Attr("aria-modal", "true"),
+			gomponents.Attr("aria-label", "Palette de commandes"),
+			Div(Class("palette-search"),
+				iconSearch(16),
+				Input(
+					ID("palette-input"),
+					Type("search"),
+					AutoComplete("off"),
+					Placeholder("Rechercher une fiche ou une commande…"),
+					gomponents.Attr("aria-label", "Rechercher une fiche ou une commande"),
+					gomponents.Attr("aria-controls", "palette-results"),
+					gomponents.Attr("aria-expanded", "true"),
+					gomponents.Attr("role", "combobox"),
+					gomponents.Attr("aria-autocomplete", "list"),
+				),
+				gomponents.El("kbd", Class("kbd"), gomponents.Text("Échap")),
+			),
+			Ul(ID("palette-results"), Class("palette-results"), gomponents.Attr("role", "listbox"), gomponents.Attr("aria-label", "Résultats")),
+			P(Class("palette-hint"), gomponents.Text("↑ ↓ pour naviguer · Entrée pour ouvrir · Échap pour fermer")),
+		),
+	)
+}
+
+// toastRegion rend la région vide des toasts accessibles.
+func toastRegion() gomponents.Node {
+	return Div(
+		ID("grz-toasts"),
+		Class("toast-region"),
+		gomponents.Attr("role", "status"),
+		gomponents.Attr("aria-live", "polite"),
+	)
+}
+
+// layout assemble la coquille applicative : sidebar (240 px desktop, tiroir
+// mobile), topbar sticky (56 px), contenu principal, tiroir latéral KB,
+// palette de commandes, toasts et module JS unique.
 func layout(title string, currentPath string, content []gomponents.Node) gomponents.Node {
+	return layoutWithCrumbs(title, currentPath, nil, content)
+}
+
+// layoutWithCrumbs : variante du layout acceptant des crumbes supplémentaires
+// (ex. tag actif sur l'accueil).
+func layoutWithCrumbs(title string, currentPath string, extraCrumbs []string, content []gomponents.Node) gomponents.Node {
 	return components.HTML5(components.HTML5Props{
 		Title:    title,
 		Language: "fr",
 		Head: []gomponents.Node{
-			// Anti-FOUC : data-theme posé AVANT le chargement de la feuille
 			gomponents.El("script", gomponents.Raw(themeInitScript)),
-			// Feuille locale générée hors-ligne (tools/build-css.sh) :
-			// classes utilitaires + preflight, tokens g-* = var(--g-*)
-			Link(Rel("stylesheet"), Href("/assets/tailwind.css")),
-			// Règles de thème (:root dark + [data-theme=light]) + body + .md
-			gomponents.El("style", gomponents.Raw(themeCSSRules()+glanceBodyStyle)),
-			Script(Src("https://unpkg.com/htmx.org@1.9.10")), // Pour soumettre sans recharger
+			Link(Rel("stylesheet"), Href("/assets/tokens.css")),
+			Link(Rel("stylesheet"), Href("/assets/layout.css")),
+			Link(Rel("stylesheet"), Href("/assets/components.css")),
+			Meta(Name("viewport"), Content("width=device-width, initial-scale=1")),
+			Meta(Name("color-scheme"), Content("dark light")),
+			Script(Type("module"), Src("/assets/app.js")),
 		},
 		Body: []gomponents.Node{
-			elements.NavbarCustom(navElements, currentPath,
-				elements.NavbarPrimary{Label: "Créer une KB", Href: "/kb/new"}),
-			// Bascule clair/sombre (script câblé après la navbar)
-			gomponents.El("script", gomponents.Raw(themeToggleScript)),
-			gomponents.Group(content),
+			A(Href("#main"), Class("skip-link"), gomponents.Text("Aller au contenu")),
+			Div(Class("app-shell"),
+				sidebar(currentPath),
+				Div(ID("sidebar-overlay"), Class("sidebar-overlay"), Data("sidebar-overlay", "1")),
+				Div(Class("app-main"),
+					topbar(currentPath, extraCrumbs),
+					Main(ID("main"), Class("main-content"), TabIndex("-1"), gomponents.Group(content)),
+				),
+			),
+			drawerShell(),
+			commandPalette(),
+			toastRegion(),
 		},
 	})
+}
+
+// searchIconSVG : loupe décorative des champs de recherche.
+func searchIconSVG() gomponents.Node {
+	return gomponents.El("svg",
+		Class("search-icon"),
+		gomponents.Attr("viewBox", "0 0 24 24"),
+		gomponents.Attr("width", "16"),
+		gomponents.Attr("height", "16"),
+		gomponents.Attr("aria-hidden", "true"),
+		gomponents.Attr("fill", "none"),
+		gomponents.Attr("stroke", "currentColor"),
+		gomponents.Attr("stroke-width", "1.8"),
+		gomponents.Attr("stroke-linecap", "round"),
+		gomponents.El("circle", gomponents.Attr("cx", "11"), gomponents.Attr("cy", "11"), gomponents.Attr("r", "7")),
+		gomponents.El("path", gomponents.Attr("d", "M20 20l-3.5-3.5")),
+	)
+}
+
+func boolToStr(b bool) string {
+	if b {
+		return "true"
+	}
+	return "false"
 }

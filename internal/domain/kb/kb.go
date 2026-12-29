@@ -35,6 +35,15 @@ type KB struct {
 	Notes      string
 	Resolution string
 	Tags       []string
+	// Métadonnées optionnelles saisies dans l'éditeur unifié. Zéro ⇔ non
+	// renseignées : le format fichier reste inchangé pour les fiches
+	// existantes et les comportements historiques (module dérivé des tags,
+	// T-codes extraits du texte, lien ServiceNow par défaut, titre dérivé
+	// de l'Erreur/Notes) restent les valeurs de repli.
+	Titre  string
+	Module string
+	TCodes []string
+	Link   string
 	// Modified est l'heure de dernière modification du fichier source,
 	// alimentée par l'adapter de persistance (stat du .md). Le domaine ne
 	// la sérialise ni ne la consomme : zéro ⇔ non renseignée, et la

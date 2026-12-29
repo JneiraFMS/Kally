@@ -12,6 +12,7 @@ type KBApplication interface {
 	List(ctx context.Context, tags ...string) ([]domainkb.KB, error)
 	Get(ctx context.Context, id string) (*domainkb.KB, error)
 	Detail(ctx context.Context, id string) (dto.KBDetail, error)
+	Search(ctx context.Context, criteria dto.KBSearchCriteria) (dto.KBSearchPage, error)
 	Create(ctx context.Context, input dto.KBInput) (domainkb.KB, error)
 	Update(ctx context.Context, input dto.KBInput) (domainkb.KB, error)
 	Delete(ctx context.Context, id string) error

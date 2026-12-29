@@ -5,126 +5,40 @@ import (
 	. "maragu.dev/gomponents/html"
 )
 
-// drawerShell : structure fixe du tiroir latéral (slide-over), rendue
-// fermée par l'accueil quand il y a des cartes. Le script grz-drawer
-// fetch le fragment GET /kb/panel?id=… dans #kb-drawer-body, ouvre le
-// tiroir, et fournit la fermeture (overlay, bouton, Échap) plus le
-// comportement presse-papiers des blocs copier (les scripts du fragment
-// ne s'exécutent pas via innerHTML, le comportement vit dans le shell).
-//
-// Amélioration progressive : les ancres cartes/lignes gardent leur href
-// natif /kb/detail?id=… — sans JavaScript, la navigation fonctionne.
-//
-// État fermé par CSS pur : le tiroir est hors écran (translateX(100%)) et
-// l'overlay transparent + insensible aux pointeurs ; la classe .open
-// inverse les deux. Aucun JS requis pour ne rien voir au premier rendu.
+// drawerShell : structure fixe du tiroir latéral (slide-over) injecté dans
+// le layout global. Fermé par défaut (CSS + aria-hidden), ouvert par kb.js
+// qui charge le fragment GET /kb/panel?id=… dans #kb-drawer-body.
+// Fonctionne sur mobile et en vues Grille/Tableau desktop ; les items
+// gardent leur href natif /kb/detail?id=… (amélioration progressive).
 func drawerShell() gomponents.Node {
 	return gomponents.Group([]gomponents.Node{
-		drawerStyleNode(),
-		// Overlay : ferme le tiroir au clic (comportement scripté)
 		Div(
 			ID("kb-drawer-overlay"),
-			Class("kb-drawer-overlay fixed inset-0 z-40 bg-black/50"),
+			Class("drawer-overlay"),
+			Data("drawer-overlay", "1"),
+			gomponents.Attr("aria-hidden", "true"),
 		),
 		Aside(
 			ID("kb-drawer"),
+			Class("kb-drawer"),
 			gomponents.Attr("role", "dialog"),
 			gomponents.Attr("aria-modal", "true"),
 			gomponents.Attr("aria-label", "Détail de la KB"),
-			Class("fixed inset-y-0 right-0 z-50 w-full max-w-2xl flex flex-col bg-g-widget border-l border-g-border shadow-2xl"),
-			// Bandeau : titre miniature + bouton fermer
-			Div(Class("flex items-center justify-between px-6 py-3 border-b border-g-border shrink-0"),
-				Span(Class("font-mono text-[11px] uppercase tracking-[0.2em] text-g-text"),
-					gomponents.Text("KB")),
+			gomponents.Attr("aria-hidden", "true"),
+			Div(Class("kb-drawer-head"),
+				Div(Class("kb-drawer-heading"),
+					Span(ID("kb-drawer-id"), Class("kb-drawer-id mono")),
+					Span(ID("kb-drawer-module"), Class("kb-drawer-module")),
+				),
 				Button(
 					ID("kb-drawer-close"),
 					Type("button"),
+					Class("icon-btn"),
 					gomponents.Attr("aria-label", "Fermer le détail"),
-					Class("kb-drawer-close text-g-text hover:text-g-hi text-2xl leading-none px-2"),
-					gomponents.Text("×"),
+					iconClose(18),
 				),
 			),
-			// Corps : le fragment y est injecté (innerHTML), défilement local
-			Div(ID("kb-drawer-body"), Class("flex-1 overflow-y-auto")),
+			Div(ID("kb-drawer-body"), Class("kb-drawer-body")),
 		),
-		gomponents.El("script", gomponents.Raw(drawerScript)),
 	})
 }
-
-// drawerCSS : transitions du tiroir — couleurs via tokens (pas de hex) ;
-// la classe .open bascule position et opacité.
-const drawerCSS = `
-#kb-drawer { transition: transform 240ms cubic-bezier(.2,.8,.2,1); transform: translateX(100%); }
-#kb-drawer.open { transform: translateX(0); }
-#kb-drawer-overlay { transition: opacity 240ms ease; opacity: 0; }
-#kb-drawer-overlay.open { opacity: 1; pointer-events: auto; }
-#kb-drawer, #kb-drawer-overlay { pointer-events: none; }
-#kb-drawer.open { pointer-events: auto; }
-`
-
-// DrawerStyleNode : le <style> du tiroir, consommant les tokens du thème.
-func drawerStyleNode() gomponents.Node {
-	return gomponents.El("style", gomponents.Raw(drawerCSS))
-}
-
-// drawerScript : le comportement du tiroir — ouverture via les ancres
-// data-kb-drawer (fetch du fragment, repli natif sur le href si le réseau
-// échoue), fermeture par overlay / bouton / Échap, restitution du focus.
-const drawerScript = `/* grz-drawer */
-(function () {
-"use strict";
-var drawer = document.getElementById("kb-drawer");
-var body = document.getElementById("kb-drawer-body");
-var overlay = document.getElementById("kb-drawer-overlay");
-var closeBtn = document.getElementById("kb-drawer-close");
-if (!drawer || !body || !overlay || !closeBtn) return;
-
-var lastTrigger = null;
-
-function openDrawer(trigger) {
-	lastTrigger = trigger || null;
-	body.scrollTop = 0;
-	overlay.classList.add("open");
-	drawer.classList.add("open");
-	closeBtn.focus();
-	// verrouille le défilement de la page derrière le tiroir
-	document.body.style.overflow = "hidden";
-}
-
-function closeDrawer() {
-	if (!drawer.classList.contains("open")) return;
-	overlay.classList.remove("open");
-	drawer.classList.remove("open");
-	document.body.style.overflow = "";
-	body.innerHTML = "";
-	if (lastTrigger) lastTrigger.focus();
-}
-
-// Ouverture : chaque ancre data-kb-drawer fetch son fragment ; en cas
-// d'échec (hors-ligne, serveur indisponible), la navigation native du
-// href reste la porte de secours.
-document.addEventListener("click", function (e) {
-	var anchor = e.target.closest("a[data-kb-drawer]");
-	if (!anchor) return;
-	e.preventDefault();
-	var id = anchor.getAttribute("data-kb-drawer");
-	fetch("/kb/panel?id=" + encodeURIComponent(id), { headers: { "Accept": "text/html" } })
-		.then(function (res) {
-			if (!res.ok) throw new Error("status " + res.status);
-			return res.text();
-		})
-		.then(function (html) {
-			body.innerHTML = html;
-			openDrawer(anchor);
-		})
-		.catch(function () {
-			location.href = anchor.getAttribute("href");
-		});
-});
-
-overlay.addEventListener("click", closeDrawer);
-closeBtn.addEventListener("click", closeDrawer);
-document.addEventListener("keydown", function (e) {
-	if ("Escape" === e.key && drawer.classList.contains("open")) closeDrawer();
-});
-})();`

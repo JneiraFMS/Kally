@@ -70,13 +70,14 @@ func TestKBHandlerQuickCreateDuplicateRerendersQuickForm(t *testing.T) {
 	if !strings.Contains(body, "existe déjà") {
 		t.Errorf("message de doublon absent:\n%s", body)
 	}
-	if strings.Contains(body, `id="field-resolution"`) {
-		t.Errorf("formulaire complet rendu à la place du formulaire libre:\n%s", body)
+	if strings.Contains(body, "<html") || !strings.Contains(body, "existe déjà") {
+		t.Errorf("message de doublon htmx attendu seul:\n%s", body)
 	}
 }
 
 // TestKBHandlerQuickCreateInvalidIDRerendersQuickForm : un identifiant
-// invalide renvoie 400 (flux natif) avec la page du formulaire libre.
+// invalide renvoie 400 (flux natif) avec la page de l'éditeur unifié en
+// mode Note libre.
 func TestKBHandlerQuickCreateInvalidIDRerendersQuickForm(t *testing.T) {
 	repo := newFakeRepo()
 	h := newTestHandler(repo)
@@ -91,8 +92,8 @@ func TestKBHandlerQuickCreateInvalidIDRerendersQuickForm(t *testing.T) {
 		t.Errorf("CreateQuick(id invalide) status = %d, want 400", w.Code)
 	}
 	body := w.Body.String()
-	if strings.Contains(body, `id="field-resolution"`) {
-		t.Errorf("formulaire complet rendu à la place du formulaire libre:\n%s", body)
+	if !strings.Contains(body, `data-mode="note"`) || !strings.Contains(body, `action="/kb/quick"`) {
+		t.Errorf("éditeur unifié en mode Note libre attendu:\n%s", body)
 	}
 }
 

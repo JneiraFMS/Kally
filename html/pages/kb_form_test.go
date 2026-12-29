@@ -1,164 +1,181 @@
 package pages
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
-	"grz/html/elements"
-	kb "grz/internal/domain/kb"
+	domainkb "grz/internal/domain/kb"
+
+	"maragu.dev/gomponents"
 )
 
-// TestPageKBCreateFieldsConfiguration : le champ « erreur » du formulaire de
-// création est monospace sur 8 lignes ; Notes/Résolution passent à 6 lignes.
-func TestPageKBCreateFieldsConfiguration(t *testing.T) {
-	errField, _ := findField(kbFormFields, "erreur")
-	if errField == nil {
-		t.Fatal("champ erreur manquant dans kbFormFields")
-	}
-	if !errField.Mono || errField.Rows != 8 {
-		t.Errorf("champ erreur = Mono=%v Rows=%d, want Mono=true Rows=8", errField.Mono, errField.Rows)
-	}
-	assertRows(t, kbFormFields, map[string]int{"notes": 6, "resolution": 6})
-}
-
-// TestPageKBEditFieldsConfiguration : le formulaire d'édition applique la
-// même configuration et la rend en mono/rows=8.
-func TestPageKBEditFieldsConfiguration(t *testing.T) {
-	k := mustCardKB(t, "KB-0001")
-
-	errField, _ := findField(kbEditFields(k), "erreur")
-	if errField == nil {
-		t.Fatal("champ erreur manquant dans kbEditFields")
-	}
-	if !errField.Mono || errField.Rows != 8 {
-		t.Errorf("champ erreur (edit) = Mono=%v Rows=%d, want Mono=true Rows=8", errField.Mono, errField.Rows)
-	}
-	assertRows(t, kbEditFields(k), map[string]int{"notes": 6, "resolution": 6})
-
-	html := renderNode(t, PageKBEdit("/kb/edit", k))
-	if !strings.Contains(html, "font-mono") {
-		t.Errorf("champ erreur d'édition non rendu en mono:\n%s", html)
-	}
-	if !strings.Contains(html, `rows="8"`) {
-		t.Errorf("champ erreur d'édition sans rows=8:\n%s", html)
-	}
-}
-
-// TestKBEditSharesCreateFieldOptions : toute option ajoutée à la création
-// (rows, mono, Images) se propage à l'édition — les deux listes de champs se
-// dérivent l'une de l'autre, plus de copie qui dérive.
-func TestKBEditSharesCreateFieldOptions(t *testing.T) {
-	for _, source := range kbFormFields {
-		edit, _ := findField(kbEditFieldsFor("KB-0001", nil), source.Nom)
-		if edit == nil {
-			t.Errorf("champ %s absent du formulaire d'édition", source.Nom)
-			continue
-		}
-		if edit.Images != source.Images {
-			t.Errorf("champ %s Images = %v (édition), want %v (création)",
-				source.Nom, edit.Images, source.Images)
-		}
-		if edit.Mono != source.Mono || edit.Rows != source.Rows {
-			t.Errorf("champ %s Mono/Rows = %v/%d (édition), want %v/%d (création)",
-				source.Nom, edit.Mono, edit.Rows, source.Mono, source.Rows)
+func TestPageKBCreateUnifiedEditor(t *testing.T) {
+	html := renderedPage(t, PageKBCreate("/kb/new"))
+	for _, want := range []string{
+		`<title>Nouvelle fiche</title>`,
+		`data-editor-mode="incident"`, `data-editor-mode="note"`,
+		`>Incident SAP<`, `>Note libre<`,
+		`data-preview-target="edit"`, `data-preview-target="preview"`,
+		`>Édition<`, `>Aperçu<`,
+		`id="form-edit-pane"`, `id="form-preview-pane"`,
+		`id="preview-erreur"`, `id="preview-notes"`, `id="preview-resolution"`, `id="preview-titre"`,
+		`action="/kb"`, `method="post"`, `data-editor-form="1"`, `data-mode="incident"`,
+		`name="id"`, `name="module"`, `name="tcodes"`, `name="erreur"`, `name="titre"`,
+		`name="tags"`, `name="link"`, `name="notes"`, `name="resolution"`,
+		`data-image-paste`,
+		`id="kb-local-save"`, `data-local-block`, `data-local-connect`,
+		`data-field-message-for="field-id"`, `data-field-message-for="field-notes"`,
+		`id="reponse-serveur"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("éditeur création sans %q", want)
 		}
 	}
+	if !strings.Contains(html, `class="editor-field" data-mode-field="note" hidden`) {
+		t.Errorf("le champ Titre (mode Note) doit être masqué par défaut en mode Incident")
+	}
+	if strings.Contains(html, "hx-post") || strings.Contains(html, "window.confirm") {
+		t.Errorf("l'éditeur ne doit dépendre ni de htmx ni d'un dialogue navigateur")
+	}
 }
 
-// TestKBQuickFormFields : le mode libre de création de KB propose
-// uniquement l'identifiant (saisi à la main, modifiable), une note markdown
-// libre (14 lignes, images collables) et des tags optionnels — pas de
-// sections Erreur/Résolution (complétables par l'édition).
-func TestKBQuickFormFields(t *testing.T) {
-	if f, _ := findField(kbQuickFormFields, "id"); f == nil || f.LectureSeule {
-		t.Errorf("champ id = %+v, want présent et saisissable à la main", f)
-	}
-	notes, notesIndex := findField(kbQuickFormFields, "notes")
-	if notes == nil || !notes.Images || notes.Rows != 14 {
-		t.Errorf("champ notes = %+v, want Images=true Rows=14", notes)
-	}
-	if notesIndex < 0 || kbQuickFormFields[notesIndex-1].Nom != "id" {
-		t.Errorf("ordre des champs libre = %v, want id avant notes", kbQuickFormFields)
-	}
-	if f, _ := findField(kbQuickFormFields, "tags"); f == nil {
-		t.Error("champ tags manquant dans le mode libre")
-	}
-	for _, absent := range []string{"erreur", "resolution"} {
-		if _, i := findField(kbQuickFormFields, absent); i >= 0 {
-			t.Errorf("le mode libre ne doit pas contenir le champ %s", absent)
+func TestPageKBCreateQuickUsesSameUnifiedEditorInNoteMode(t *testing.T) {
+	html := renderedPage(t, PageKBCreateQuick("/kb/new/quick"))
+	for _, want := range []string{
+		`data-editor-mode="incident"`, `data-editor-mode="note"`,
+		`data-mode="note"`, `action="/kb/quick"`, `name="titre"`, `name="notes"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("éditeur note libre sans %q", want)
 		}
 	}
-}
-
-// TestPageKBQuickRender : le formulaire libre se rend avec son label, le
-// script de collage et sans aucune zone Erreur/Résolution.
-func TestPageKBQuickRender(t *testing.T) {
-	html := renderNode(t, PageKBCreateQuick("/kb/new/quick"))
-
-	if !strings.Contains(html, "Note libre (markdown) :") {
-		t.Errorf("label du champ libre absent:\n%s", html)
+	if !strings.Contains(html, `class="editor-field" data-mode-field="incident" hidden`) {
+		t.Errorf("les champs Incident doivent être masqués en mode Note libre")
 	}
-	if !strings.Contains(html, "grz-image-paste") {
-		t.Error("script de collage absent du formulaire libre")
-	}
-	if strings.Contains(html, `id="field-erreur"`) || strings.Contains(html, `id="field-resolution"`) {
-		t.Errorf("sections Erreur/Résolution rendues dans le mode libre:\n%s", html)
+	if !strings.Contains(html, `class="editor-field" data-mode-field="note"`) ||
+		strings.Contains(html, `class="editor-field" data-mode-field="note" hidden`) {
+		t.Errorf("le champ Titre doit être visible en mode Note libre")
 	}
 }
 
-// TestPageKBQuickRerenderKeepsValues : après une erreur, la note saisie
-// est ré-affichée.
-func TestPageKBQuickRerenderKeepsValues(t *testing.T) {
-	html := renderNode(t, PageKBCreateQuickWith("/kb/new/quick", FormulaireKB{
-		Valeurs: map[string]string{"notes": "note conservée"},
+func TestPageKBCreateWithPreservesValuesAndMessage(t *testing.T) {
+	html := renderedPage(t, PageKBCreateWith("/kb/new", FormulaireKB{
+		Valeurs: map[string]string{
+			"id": "KB-0001", "module": "MM", "tcodes": "ME21N", "erreur": "Erreur saisie",
+			"tags": "demo", "link": "https://example.test", "notes": "Notes saisies",
+			"resolution": "Résolution saisie",
+		},
+		Message: gomponents.Text("La KB KB-0001 existe déjà."),
 	}))
-	if !strings.Contains(html, "note conservée") {
-		t.Errorf("note saisie perdue après erreur:\n%s", html)
-	}
-}
-
-// TestPageKBCreateMarkdownHint : les libellés signalent que Notes et
-// Résolution acceptent le markdown.
-func TestPageKBCreateMarkdownHint(t *testing.T) {
-	html := renderNode(t, PageKBCreate("/kb/new"))
-	if !strings.Contains(html, "Notes (markdown) :") || !strings.Contains(html, "Résolution (markdown) :") {
-		t.Errorf("libellés sans indication markdown:\n%s", html)
-	}
-}
-
-// TestKBEditFieldsValidValues : kbEditFields pré-remplit correctement les
-// valeurs depuis la KB (tags regroupés).
-func TestKBEditFieldsValidValues(t *testing.T) {
-	k, err := kb.NewKB("KB-0002", "err", "notes", "résolution", "calcul", "kpi")
-	if err != nil {
-		t.Fatalf("NewKB(): %v", err)
-	}
-
-	tags, _ := findField(kbEditFields(k), "tags")
-	if tags == nil || tags.Valeur != "calcul kpi" {
-		t.Errorf("champ tags = %+v, want valeur \"calcul kpi\"", tags)
-	}
-}
-
-func findField(fields []elements.ChampFormulaire, nom string) (*elements.ChampFormulaire, int) {
-	for i := range fields {
-		if fields[i].Nom == nom {
-			return &fields[i], i
+	for _, want := range []string{
+		`value="KB-0001"`, `value="MM"`, `value="ME21N"`,
+		`Erreur saisie`, `value="demo"`, `value="https://example.test"`,
+		`Notes saisies`, `Résolution saisie`, `La KB KB-0001 existe déjà.`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("re-rendu après erreur sans %q", want)
 		}
 	}
-	return nil, -1
 }
 
-func assertRows(t *testing.T, fields []elements.ChampFormulaire, rows map[string]int) {
+func TestPageKBEditPrefilledReadonlyAndNoLocalToggle(t *testing.T) {
+	k := sampleKB(t, "KB-0001", "Message d'erreur", "Notes", "Résolution", "mm", "cc_flow")
+	k.Module = ""
+	k.Titre = "Titre note"
+	k.TCodes = []string{"ME21N", "ME22N"}
+	k.Link = "https://example.test/x"
+	k.Modified = time.Date(2026, 11, 4, 0, 0, 0, 0, time.UTC)
+	html := renderedPage(t, PageKBEdit("/kb/edit", k))
+	for _, want := range []string{
+		`<title>Modifier KB-0001</title>`,
+		`action="/kb/edit"`, `value="KB-0001"`, `readonly`, `input-readonly`,
+		`value="MM"`, `value="ME21N, ME22N"`, `Message d&#39;erreur`,
+		`Notes`, `Résolution`, `value="mm cc_flow"`, `value="https://example.test/x"`,
+		`data-mode="incident"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("éditeur modification sans %q", want)
+		}
+	}
+	if strings.Contains(html, "kb-local-save") || strings.Contains(html, "data-local-save") {
+		t.Errorf("l'édition d'une fiche partagée ne doit pas proposer l'enregistrement local")
+	}
+}
+
+func TestPageKBEditNoteModeSelection(t *testing.T) {
+	k := sampleKB(t, "NOTE1", "", "Contenu de la note", "", "sap")
+	k.Titre = "Ma note"
+	html := renderedPage(t, PageKBEdit("/kb/edit", k))
+	for _, want := range []string{`data-mode="note"`, `value="Ma note"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("édition note libre sans %q", want)
+		}
+	}
+}
+
+func TestJournalFormPreviewTabs(t *testing.T) {
+	html := renderedPage(t, PageJournalCreateWith("/journal/new", FormulaireJournal{}))
+	for _, want := range []string{
+		`action="/journal"`, `name="date"`, `name="content"`, `data-image-paste`,
+		`data-preview-target="edit"`, `data-preview-target="preview"`,
+		`id="form-preview-pane"`, `id="preview-notes"`, `id="form-edit-pane"`,
+		`data-field-message-for="field-date"`, `data-field-message-for="field-content"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("formulaire journal sans %q", want)
+		}
+	}
+	if strings.Contains(html, `id="preview-resolution"`) {
+		t.Errorf("le formulaire journal ne doit pas avoir de section Résolution d'aperçu")
+	}
+}
+
+func TestEditorAssetsWiring(t *testing.T) {
+	editorJS := readAsset(t, "editor.js")
+	for _, want := range []string{
+		`/kb/local/render`, `preview-erreur`, `preview-titre`, `preview-notes`, `preview-resolution`,
+		`data-editor-mode`, `data-mode-field`, `textContent`, `JSON.stringify({ notes: notes, resolution: resolution })`,
+	} {
+		if !strings.Contains(editorJS, want) {
+			t.Errorf("editor.js sans %q", want)
+		}
+	}
+	// L'erreur n'est jamais envoyée au pipeline Markdown.
+	if strings.Contains(editorJS, "erreur:") {
+		t.Errorf("editor.js ne doit pas envoyer la trace Erreur au rendu Markdown")
+	}
+	appJS := readAsset(t, "app.js")
+	for _, mod := range []string{"./kb.js", "./editor.js", "./graph.js", "./journal.js", "./cheatsheet.js"} {
+		if !strings.Contains(appJS, `import("`+mod+`")`) {
+			t.Errorf("app.js n'initialise pas %s", mod)
+		}
+	}
+}
+
+func readAsset(t *testing.T, name string) string {
 	t.Helper()
-	for nom, want := range rows {
-		f, _ := findField(fields, nom)
-		if f == nil {
-			t.Errorf("champ %s manquant", nom)
-			continue
-		}
-		if f.Rows != want {
-			t.Errorf("champ %s Rows=%d, want %d", nom, f.Rows, want)
-		}
+	data, err := os.ReadFile(filepath.Join("..", "..", "web", "assets", name))
+	if err != nil {
+		t.Fatalf("asset %s introuvable: %v", name, err)
+	}
+	return string(data)
+}
+
+// Garde-fous de compilation du contrat de service (les champs optionnels
+// Titre/Module/TCodes/Link traversent le use case jusqu'au format fichier).
+func TestKBEditorMetadataNormalization(t *testing.T) {
+	if domainkb.NormalizeModule("SAP MM") != "MM" {
+		t.Errorf("NormalizeModule(SAP MM) = %q", domainkb.NormalizeModule("SAP MM"))
+	}
+	if codes := domainkb.NormalizeTCodes("me21n, /nME22N ME21N"); len(codes) != 2 || codes[0] != "ME21N" || codes[1] != "ME22N" {
+		t.Errorf("NormalizeTCodes() = %v", codes)
+	}
+	k := sampleKB(t, "K1", "e", "n", "", "sap")
+	k.TCodes = []string{"ME21N"}
+	if codes := domainkb.KBTCodes(k); len(codes) == 0 || codes[0] != "ME21N" {
+		t.Errorf("KBTCodes() doit inclure les T-codes explicites : %v", codes)
 	}
 }

@@ -2,80 +2,88 @@ package pages
 
 import (
 	"grz/internal/application/dto"
+	domainjournal "grz/internal/domain/journal"
 
 	"maragu.dev/gomponents"
 	. "maragu.dev/gomponents/html"
 )
 
-// PageJournalEntry affiche une note de journal comme une note libre datée
-// (inspiré Logseq) : titre en clair, markdown rendu, navigation jour
-// précédent / suivant, actions Modifier et Supprimer.
+// PageJournalEntry affiche un jour de journal comme une note libre datée :
+// titre en clair, entrées (legacy ou enrichies), navigation jour
+// précédent / suivant, actions Modifier, Retour et Supprimer (confirmation
+// inline).
 func PageJournalEntry(currentPath string, page dto.JournalEntryPage) gomponents.Node {
-	date := page.Entry.Date
+	entry := page.Entry
+	date := entry.Date
 
 	content := []gomponents.Node{
-		Div(Class("max-w-5xl mx-auto px-6 pt-5"),
-			Div(Class("max-w-3xl flex justify-end gap-2"),
-				secondaryAction("/journal/"+date+"/edit", "Modifier"),
-				secondaryAction("/journal", "Retour"),
-				deleteJournalButton(date),
+		Div(Class("detail-page"),
+			Div(Class("detail-topbar"),
+				A(Href("/journal"), Class("btn btn-ghost btn-sm"), gomponents.Text("‹ Retour au journal")),
+				Div(Class("journal-entry-actions"),
+					secondaryAction("/journal/"+date+"/edit", "Modifier"),
+					deleteJournalButton(date),
+				),
 			),
-		),
-		Div(Class("max-w-5xl mx-auto px-6 pb-6"),
-			Div(Class("max-w-3xl bg-g-widget rounded-xl px-8 py-8 space-y-6"),
-				H1(Class("text-xl font-semibold text-g-hi"), gomponents.Text(formatDateFR(date))),
-				mdBody(page.Entry.Content, nil),
+			Article(Class("journal-day journal-day-detail"),
+				Div(Class("journal-day-head"),
+					H1(Class("journal-date-link"),
+						Time(gomponents.Attr("datetime", date), gomponents.Text(formatDateFR(date)))),
+				),
+				Div(Class("journal-day-items"), entryBody(entry, page.KnownIDs)),
 			),
+			journalNav(page),
 		),
-		journalNav(page),
-		codeCopyScriptNode(),
 	}
-
 	return layout("Journal du "+formatDateFR(date), currentPath, content)
 }
 
-// journalNav rend la navigation inter-journaux du détail : le jour
-// précédent (plus ancien) à gauche, le suivant (plus récent) à droite. Un
-// voisin absent laisse un pourtour invisible pour garder l'alignement.
+// entryBody rend le contenu d'un jour : note legacy en Markdown simple ou
+// entrées enrichies (heure, type, KB liée).
+func entryBody(day domainjournal.Day, knownIDs []string) gomponents.Node {
+	if day.Legacy() {
+		return Div(Class("journal-item"), mdBody(day.Items[0].Content, knownIDs))
+	}
+	items := make([]gomponents.Node, 0, len(day.Items))
+	for _, item := range day.Items {
+		items = append(items, Div(Class("journal-item"),
+			Data("journal-kind", string(item.Kind)),
+			journalItemMeta(item),
+			mdBody(item.Content, knownIDs),
+		))
+	}
+	return gomponents.Group(items)
+}
+
+// journalNav rend la navigation entre jours (précédent / suivant).
 func journalNav(page dto.JournalEntryPage) gomponents.Node {
 	var prev, next gomponents.Node
 	if page.Prev != "" {
-		prev = A(Href("/journal/"+page.Prev),
-			Class("px-3 py-1.5 rounded-lg bg-g-block text-g-text hover:text-g-hi hover:bg-g-hover text-xs transition-colors"),
-			gomponents.Text("‹ Jour précédent"),
-		)
+		prev = A(Href("/journal/"+page.Prev), Class("btn btn-secondary"), gomponents.Text("‹ Jour précédent"))
 	} else {
-		prev = Span(Class("px-3 py-1.5 text-xs opacity-0 select-none"), gomponents.Text("‹ Jour précédent"))
+		prev = Span(Class("nav-placeholder"), gomponents.Attr("aria-hidden", "true"), gomponents.Text("‹ Jour précédent"))
 	}
 	if page.Next != "" {
-		next = A(Href("/journal/"+page.Next),
-			Class("px-3 py-1.5 rounded-lg bg-g-block text-g-text hover:text-g-hi hover:bg-g-hover text-xs transition-colors"),
-			gomponents.Text("Jour suivant ›"),
-		)
+		next = A(Href("/journal/"+page.Next), Class("btn btn-secondary"), gomponents.Text("Jour suivant ›"))
 	} else {
-		next = Span(Class("px-3 py-1.5 text-xs opacity-0 select-none"), gomponents.Text("Jour suivant ›"))
+		next = Span(Class("nav-placeholder"), gomponents.Attr("aria-hidden", "true"), gomponents.Text("Jour suivant ›"))
 	}
-	return Div(Class("max-w-5xl mx-auto px-6 pb-12"),
-		Div(Class("max-w-3xl flex justify-between"), prev, next),
-	)
+	return Div(Class("journal-nav"), prev, next)
 }
 
-// deleteJournalButton est le bouton de suppression d'une entrée journal :
-// formulaire natif POST /journal/delete (fonctionne sans JavaScript),
-// confirmation par le dialogue natif du navigateur (onsubmit + confirm) —
-// un seul dialogue, avec comme sans htmx.
+// deleteJournalButton : suppression d'une entrée journal avec confirmation
+// en ligne (aucun dialogue navigateur).
 func deleteJournalButton(date string) gomponents.Node {
 	return Form(
 		Action("/journal/delete"),
 		Method("post"),
-		gomponents.Attr("hx-post", "/journal/delete"),
-		gomponents.Attr("hx-disabled-elt", "find button"),
-		gomponents.Attr("onsubmit", "return window.confirm('Supprimer la note du "+formatDateFR(date)+" ?')"),
-		Class("mx-2 mb-1"),
+		Class("delete-form"),
 		Input(Type("hidden"), Name("date"), Value(date)),
-		Button(Type("submit"),
-			Class("px-3.5 py-1.5 rounded-lg bg-g-block text-g-negative-text hover:bg-g-hover hover:brightness-125 text-xs transition-colors"),
-			gomponents.Text("Supprimer"),
+		Button(Type("submit"), Class("btn btn-ghost btn-sm danger-link"), Data("delete-trigger", "1"), gomponents.Text("Supprimer")),
+		Span(Class("delete-confirm"), Data("delete-confirm", "1"), gomponents.Attr("hidden"),
+			Span(Class("delete-confirm-text"), gomponents.Text("Supprimer la note du "+formatDateFR(date)+" ?")),
+			Button(Type("submit"), Class("btn btn-danger btn-sm"), gomponents.Text("Confirmer")),
+			Button(Type("button"), Class("btn btn-secondary btn-sm"), Data("delete-cancel", "1"), gomponents.Text("Annuler")),
 		),
 	)
 }

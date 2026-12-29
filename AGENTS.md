@@ -99,28 +99,53 @@ The exact directory structure may be adapted to the project, but the architectur
 The current implementation keeps those boundaries in these packages:
 
 ```text
-internal/domain/kb                          # KB entity and domain rules (tags, graph, wiki links)
+internal/domain/kb                          # KB entity and domain rules (tags, graph, wiki links, full-text search)
 internal/domain/wikilink                    # [[cible]] grammar and extraction (pure, no HTML/storage)
-internal/domain/journal                     # journal entry (free markdown, dated — Logseq)
+internal/domain/textsearch                  # shared full-text primitives (case/accent fold, tokens, match)
+internal/domain/journal                     # journal day/items (time, kind, KB link, markdown; dated — Logseq)
 internal/domain/media                       # pasted-image rules (formats, size, content-addressed names)
 internal/kbfile                             # canonical KB file format codec (Serialize/Parse, shared by server repo and local library)
+internal/journalfile                        # canonical journal file codec (legacy raw + structured v1, round-trip exact)
 internal/application/usecases                # KBService, JournalService and MediaService orchestration
 internal/application/dto                     # application input/output models
 internal/application/ports/{inbound,outbound} # application contracts
 internal/adapters/outbound/persistence       # Markdown + media file repositories
 web                                          # inbound HTTP adapters (kb_handler, journal_handler, media_handler, kb_local_handler)
-html/pages                                   # HTML presentation adapter (incl. image_paste.go / local_kb.go scripts)
+html/pages                                   # HTML presentation adapter (pages gomponents ; scripts JS dans web/assets/)
 main.go                                      # dependency composition root
 ```
 
-The journal is a **distinct domain** from KB: one entry per day, free
-markdown content, no ID/tags (the date is the identity, `YYYY-MM-DD`).
-Journal files live in the same `data/kb/` directory under the naming
-convention `journal-<date>.md`, owned by `MDJournalRepository`; the KB
-repository ignores them (index/journal exclusion, no migration). Journal
-routes: `GET /journal`, `GET /journal/new`, `POST /journal`,
-`GET /journal/{date}`, `GET /journal/{date}/edit`, `POST /journal/edit`,
-`POST /journal/delete`.
+The journal is a **distinct domain** from KB: each day (`YYYY-MM-DD`,
+the identity) holds one or more items `{Time, Kind, KBLink, Content}`.
+`Kind` is `note`, `resolu` or `a_suivre`; `Time` is `HH:MM` (empty when
+unknown); `KBLink` is an optional KB ID validated by the domain; `Content`
+is free markdown. A day with a single bare `note` item (`Time == ""`,
+`KBLink == ""`) is the **legacy** shape: it serializes as raw markdown
+and its file is never rewritten or migrated as long as it stays a simple
+note. Journal files live in the same `data/kb/` directory under the
+naming convention `journal-<date>.md`, owned by `MDJournalRepository`;
+the KB repository ignores them (index/journal exclusion, no migration).
+The codec `internal/journalfile` (`Parse`/`Serialize`) handles both
+shapes: legacy raw markdown is read as-is, structured days use the
+additive v1 header `<!-- kally-journal:1 -->` and one marker line per
+item `<!-- kally-entry: {"time":"09:30","kind":"resolu","kb":"KB-0001"} -->`,
+with user lines starting with `<!-- kally-` escaped by a leading
+backslash; a corrupted header falls back to legacy raw content. Round-trip
+preserves exact user line endings. Journal routes: `GET /journal`,
+`GET /journal/new`, `POST /journal`, `POST /journal/entry` (inline
+composer: server clock sets the hour, KB choices and known IDs come from
+`KBRepository`), `GET /journal/{date}`, `GET /journal/{date}/edit`
+(legacy field or structured multi-entry form with `structured=1`,
+`item_count`, `item_<i>_{time,kind,kb,content}`), `POST /journal/edit`,
+`POST /journal/delete`, `GET /journal/search`. La recherche plein texte
+dédiée (`JournalService.Search` + `domain/journal.Search`) rend un
+formulaire GET sans JavaScript (`q` texte libre multi-termes ET insensible
+casse/accents sur contenu et métadonnées, `kind`, `kb`) et des résultats un
+par entrée avec extrait centré sur la première correspondance et termes
+surlignés `<mark class="search-mark">` (helper partagé
+`html/pages/search_highlight.go`, style inline dérivé de `g-warning`,
+aucune couleur en dur). La recherche fuzzy instantanée de `/journal` reste
+le pré-filtre client complémentaire (lien « Recherche avancée »).
 
 Persistence formats and filesystem access belong in adapters; domain packages
 must not serialize entities or calculate presentation-specific layout. HTTP
@@ -161,13 +186,28 @@ d'alias). `Erreur` reste une trace brute, jamais liée.
   pool d'instances `Markdown` et sa sûreté en concurrence. Une cible absente
   devient un **lien mort** (`a.wikilink-missing`) ouvrant le formulaire de
   création prérempli (`GET /kb/new?id=...`).
-- Graphe global (`html/pages/kb_graph.go`) : `mergedEdges` fusionne arêtes de
-  tags et arêtes de liens explicites en une paire unique ; une arête liée
-  porte `kg-edge kg-edge-link` (accentuée) et un tooltip qui mentionne le
-  lien et/ou les tags partagés. La fiche détail n'embarque plus de
-  mini-graphe : la section « KB liées » et le graphe global suffisent.
-- Les liens wiki du journal restent hors périmètre (rétroliens non
-  calculés) ; ils peuvent s'afficher comme liens simples sans résolution.
+- Graphe global (topologie `internal/domain/kb/kbgraph.go`, rendu
+  `html/pages/kb_graph.go`) : `BuildGraph(kbs)` produit des nœuds KB
+  (point), Tag (losange) et T-code (carré, sections Notes + Résolution
+  uniquement, dérivés par `kb.KBTCodes`), avec arêtes KB–Tag, KB–T-code et
+  liens `[[...]]` KB–KB pointillés (`kg-edge-link`). Les tags partagés ne
+  créent plus d'arête directe KB–KB (ils passent par leur nœud Tag). Le
+  panneau « Inspection du graphe » (`.kg-inspection` : repère réticule,
+  compteurs en grille `.kg-stats`/`.kg-stat`, encadré `.kg-readout` pour le
+  détail `aria-live`) résume compteurs/aide/détail ; les contrôles (bascules
+  Tags/T-codes, zoom ± / Réinitialiser) sont masqués sans JS et révélés par
+  le script. Le SVG porte `w-full h-auto` dans un conteneur sans défilement
+  horizontal (`nord-surface p-6`) : le graphe s'adapte à la largeur
+  disponible. La fiche
+  détail n'embarque plus de mini-graphe : la section « KB liées » et le
+  graphe global suffisent.
+- Les liens wiki du journal sont résolus côté serveur via `KnownIDs`
+  (même rendu goldmark que les KB, liens morts inclus). Les rétroliens du
+  journal sont calculés par `domain/journal.Backlinks` (KB liée explicite
+  `KBLink` ou wikilink `[[ID]]`, dédupliqués par entrée, jours récents
+  d'abord) et rendus dans la section « Journal lié » de la fiche KB et du
+  tiroir ; le graphe reste limité aux KB et les fiches locales n'affichent
+  pas ces rétroliens.
 
 ### Drawer latéral + métadonnées dérivées (présentation console)
 
@@ -179,10 +219,22 @@ vue tableau dense optionnelle et un **drawer slide-over** pour le détail.
   (`kb.KB`, alimenté par `os.Stat` dans `md_repository.go` — rien n'est
   sérialisé dans le .md, zéro ⇔ date masquée) ; `moduleSAP(tags)` (tag
   court alphabétique 2-4 lettres → « SAP MM », tag « sap »/projet ignoré) ;
-  `extractTCodes(text)` (RE2 sans lookahead → frontières vérifiées par
-  `tCodeAtBoundary`, tolère le préfixe `/n`, déduplique, borne à 3) ;
-  `kBTcodes(k)` extrait des sections Notes + Résolution uniquement (la
-  trace `Erreur` reste brute, jamais liée).
+  `extractTCodes(text)` délègue à `kb.ExtractTCodes` (`internal/domain/kb/tcodes.go`,
+  RE2 sans lookahead → frontières vérifiées par `tCodeAtBoundary`, tolère
+  le préfixe `/n`, déduplique, borne à 3) ; `kBTcodes(k)` délègue à
+  `kb.KBTCodes` (sections Notes + Résolution uniquement, la trace `Erreur`
+  reste brute, jamais liée).
+- **Titres/extraits texte brut** (`html/pages/card_text.go`) :
+  `PlainCardPreview(erreur, notes)` produit `{Title, Excerpt, Fallback}`.
+  L'Erreur (trace brute) n'est jamais nettoyée : ses `***` restent
+  significatifs. Sans Erreur, le repli Notes est nettoyé comme du markdown
+  (headings `##`, citations, puces/numéros, cellules de tableau jointes
+  par ` · ` avec lignes séparatrices ignorées, liens/images/wikilinks,
+  backticks, emphases `**`/`__`/`~~` ; astérisque isolé conservé).
+  L'extrait est la première ligne nettoyée suivante, bornée à 140 runes
+  (90 dans la colonne Titre du tableau via `excerpt`). Consommé par les
+  cartes, le tableau, la recherche, le tri et le clone local via le JSON
+  de `POST /kb/local/parse` (`title`, `excerpt`, `fallback`).
 - **Vue tableau dense** (`html/pages/kb_table.go`) : cachée par défaut,
   bascule client via `data-view-target` + boutons/icônes (aria-pressed,
   `localStorage grz-view`, script `viewToggleScript`). Les deux vues
@@ -191,12 +243,14 @@ vue tableau dense optionnelle et un **drawer slide-over** pour le détail.
   (`home_search.go`, `inVisibleView` via `closest`) ne compte chaque KB
   qu'une seule fois, sur la vue visible. Une ligne = `h-9` + hover, ID
   mono cliquable, colonnes ID/Module/Titre/Tag/T-codes/Date
-  (tabular-nums).
+  (tabular-nums). La cellule « Titre » réutilise `cardTitle(k)` : 1re
+  ligne de l'Erreur, sinon 1re ligne des Notes nettoyée, sinon « Sans
+  titre renseigné », tronquée à 90 runes via `excerpt`.
 - **Drawer** (routes, shell et fragment) : `GET /kb/panel?id=` sert le
   **fragment** `PageKBDetailPanel` (`html/pages/kb_panel.go`,
   `id="kb-panel"`, jamais layout/nav/doctype) réutilisant les builders de
-  la page détail (addSection/monoBody/mdBody/rétroliens/KB liées — fiche
-  adaptative). Le handler `web.KBHandler.Panel` réutilise
+  la page détail (addSection/monoBody/mdBody/rétroliens/KB liées/Journal
+  lié - fiche adaptative). Le handler `web.KBHandler.Panel` réutilise
   `h.app.Detail` : `ValidateID` invalide → 400, inconnu → 404. Le shell
   (`html/pages/kb_drawer.go`, injecté par `PageAccueil` uniquement quand
   il y a des cartes) porte le dialogue accessible (`role="dialog"`,
@@ -265,16 +319,17 @@ compte utilisateur : l'isolation vient du poste/navigateur, pas du serveur.
 - **Adaptateur HTTP** `web/kb_local_handler.go` : `POST /kb/local/serialize`
   (form → `text/markdown`, 400 si validation refuse), `POST /kb/local/parse`
   (corps brut → JSON : champs éclatés **plus les dérivations serveur**
-  `module` et `tcodes`, calculées par `pages.ModuleSAPFor` /
-  `pages.TCodesFor` — les mêmes règles Go que les cartes partagées, aucune
-  réimplémentation client), `POST /kb/local/render` (contrat JSON
+  `module`, `tcodes`, `title`, `excerpt` et `fallback`, calculées par
+  `pages.ModuleSAPFor` / `pages.TCodesFor` / `pages.PlainCardPreview` — les
+  mêmes règles Go que les cartes partagées, aucune réimplémentation client),
+  `POST /kb/local/render` (contrat JSON
   `{notes, resolution}` → `{notesHTML, resolutionHTML}` via la pipeline
   goldmark partagée, IDs partagés fournis par `LocalKnownIDs` ;
   `pages.RenderMarkdownHTML` — l'Erreur n'emprunte jamais ce pipeline :
   trace brute rendue en mono côté client).
-- **Script client** `html/pages/local_kb.go` (`grz-local`, injecté dans la
-  barre locale de l'accueil et sous les formulaires de création — jamais
-  dans le journal ni à l'édition partagée) : connexion du dossier
+- **Script client** `web/assets/app.js` (`initLocalLibrary`, ancré sur
+  `data-local-block`/`data-local-connect`/`data-local-save` — voir section 27
+  pour l'architecture front actuelle) : connexion du dossier
   (`showDirectoryPicker`, handle `readwrite` persisté dans IndexedDB
   `grz-local-kb`, `queryPermission` à chaque session — reconnexion
   explicite par clic, jamais silencieuse), index des `<id>.md` (hors
@@ -283,10 +338,13 @@ compte utilisateur : l'isolation vient du poste/navigateur, pas du serveur.
   les articles locaux s'affichent AVEC les KB partagées, comptés dans
   « n/total » du moteur fuzzy (re-scan via `window.grzFuzzyRefresh`) ;
   **carte locale = clone exact de `kbCard`** (heading `ID · module · date`
-  avec module/T-codes dérivés par le serveur, titre = 1re ligne de
-  l'Erreur, extrait borné à 140, tag principal + premier T-code +
+  avec module/T-codes dérivés par le serveur, titre/extrait/repli issus de
+  `parsed.title` / `parsed.excerpt` / `parsed.fallback` — mêmes règles
+  texte brut que `cardTitle`/`cardExcerpt`, plus aucune dérivation
+  `firstLine`/`afterFirstLine` côté JS —, tag principal + premier T-code +
   « Consulter → » dans le pied) et **ligne tableau = clone de
-  `kbTableRow`** ; purge de l'injection précédente via `data-local-entry`,
+  `kbTableRow`** ; le statut vide renvoie au bouton réellement rendu
+  (« Dossier local ») ; purge de l'injection précédente via `data-local-entry`,
   bascule de l'état vide via `#kb-empty` ; un filtre tag actif
   (`data-tag-filtered` posé par `PageAccueil`) suspend l'injection (les
   tags locaux ne sont pas filtrables) ; **fiche locale = clone de
@@ -321,7 +379,7 @@ compte utilisateur : l'isolation vient du poste/navigateur, pas du serveur.
 
 ### Recherche fuzzy partagée (`data-fuzzy`)
 
-Le filtre instantané est 100 % client (`html/pages/home_search.go`) : le
+Le filtre instantané est 100 % client (`web/assets/kb.js` + `journal.js`) : le
 serveur rend déjà tout ce qui est filtrable, chaque élément porte une clé
 `data-search` minuscule, le scoreur (`fnFuzzyScore`) matche une
 sous-séquence (bonus lettres consécutives et débuts de mot) et le
@@ -335,9 +393,37 @@ porte `data-fuzzy` et déclare ses acolytes sur lui-même
   (grille d'accueil) — sans lui la liste conserve son ordre (journal).
 
 Utilisé par l'accueil (cartes KB, `searchText` = ID + 1ʳᵉ ligne de l'erreur
-+ tags) et le journal (`journalSearchKey` = date brute + date FR + 3
-premières lignes non vides de la note). Rendu seulement quand il y a
-quelque chose à filtrer (progressive enhancement).
++ tags) et le journal (`journalSearchKey` = date brute + date FR + pour
+une note legacy les 3 premières lignes non vides, et pour un jour enrichi
+heure, type en clair, KB liée et le début de chaque entrée). Rendu
+seulement quand il y a quelque chose à filtrer (progressive enhancement).
+Le journal dispose en complément d'une recherche serveur plein texte
+`GET /journal/search` (voir section journal) qui couvre tout le contenu
+avec filtres type/KB et surlignage, utilisable sans JavaScript.
+
+### Recherche plein texte des KB (`GET /kb/search`)
+
+Symétrique de la recherche journal, accessible sans JavaScript :
+
+- `internal/domain/textsearch` porte les primitives pures partagées
+  (`Fold`, `Tokens`, `Matches`) : minuscules, accents/ligatures repliés,
+  tous les termes requis (ET). `domain/journal.Search` et `domain/kb.Search`
+  les consomment ; le surlignage de présentation vit dans
+  `html/pages/search_highlight.go` (classe `<mark class="search-mark">`).
+- `kb.Search(kbs, SearchCriteria{Query, Tag})` cherche dans l'ID, les tags,
+  l'Erreur, les Notes et la Résolution ; le filtre `Tag` s'ajoute en ET.
+  Chaque `Hit{KB, Field}` désigne le champ d'extrait le plus pertinent
+  (nombre de termes trouvés, égalités départagées par la priorité
+  Notes > Résolution > Erreur > Tags > ID). Résultats dans l'ordre du dépôt.
+- `KBService.Search` normalise la requête (trim) et le tag
+  (`NormalizeTagFilter`, tag invalide ignoré), expose `KnownTags` (tags
+  distincts triés) et `KBSearchPage` (`Criteria`, `Hits`, `KnownTags`).
+- `GET /kb/search?q=&tag=` (`KBHandler.Search` → `PageKBSearch`) rend un
+  formulaire GET (terme, sélecteur de tag), un compteur `role="status"`, et
+  par résultat l'ID cliquable, le module, la date, le titre, les tags et un
+  extrait surligné de la section trouvée ; états vides dédiés (base vide /
+  recherche sans résultat). L'accueil expose un lien « Recherche avancée »
+  à côté de la recherche fuzzy, qui reste le pré-filtre client.
 
 ### Images collées
 
@@ -360,12 +446,12 @@ trace brute, sans image.
   stockage dans `data/media/` (couvert par `.gitignore` via `data/`),
   écriture atomique (fichier temporaire puis `rename`), déduplication par
   nom.
-- `html/pages/image_paste.go` : script inclus **uniquement** dans les pages
-  de formulaire. Il insère un marqueur pendant l'envoi, le remplace par
-  `![image](/media/<hash>.<ext>)`, désactive les boutons pendant l'upload
-  et retire le marqueur en cas d'échec. Le surlignage de dépôt utilise un
-  `outline` inline (`var(--g-sep)`) : aucune classe Tailwind nouvelle, donc
-  pas de régénération CSS.
+- `web/assets/app.js` (`initImagePaste`) : collage/glisser-déposer actif sur
+  les textareas `[data-image-paste]`. Le script insère un marqueur pendant
+  l'envoi, le remplace par `![image](/media/<hash>.<ext>)`, désactive les
+  boutons pendant l'upload et retire le marqueur en cas d'échec (erreurs via
+  toast, jamais `window.alert`). Le surlignage de dépôt utilise la classe
+  `.is-dragover` (outline `var(--frost)` dans `components.css`).
 - Rendu : goldmark rend déjà `![alt](url)` ; la règle inline `.md img`
   (`layout.go`) borne la largeur à la fiche. Les images orphelines ne sont
   pas supprimées quand une KB disparaît (hors périmètre).
@@ -1061,111 +1147,202 @@ Rules for any agent session or human developer testing the server locally:
 
 ---
 
-## 27. Local CSS Generation (Tailwind, No CDN)
+## 27. Front-end : design system Nord, CSS moderne & ES modules (sans Tailwind)
 
-The styles come from a **locally generated** stylesheet, embedded in the
-binary via `go:embed` (`web/assets.go`, served at `GET /assets/tailwind.css`).
-There is no Tailwind CDN or Node toolchain.
+L'interface Nodus est rendue côté serveur en HTML sémantique (gomponents)
+et stylée par des feuilles CSS écrites à la main, complétées par des modules
+JavaScript vanilla (ES modules). **Aucun framework CSS/JS, aucun CDN, aucune
+classe utilitaire Tailwind, aucun htmx.** Les seules dépendances réseau sont
+les polices, et elles sont self-hosted.
 
-- Source of truth for colors: `html/pages/palette.go` (Kally tokens —
-  Dracula-flavoured dark `#282a36` canvas / `#21222c` cards / teal
-  `#087F8C` accents with light ink on them; near-white `#fcfcfd` canvas /
-  white cards in light, accents deepened for AA — dark text variant
-  `#2dd6c5`, light text variant `#056a5f`). Every text/background
-  pair is validated at 4.5:1 by `html/pages/contrast_test.go`.
-  `tailwind.config.js` mirrors them — tests (`html/pages/palette_test.go`)
-  fail if the two drift apart.
-- Source of truth for typography: Plus Jakarta Sans (body) and JetBrains
-  Mono (IDs `KB…`/`INC…`, SAP T-codes, tabular counters), variable fonts
-  self-hosted in `web/assets/fonts/*.woff2` (`go:embed`, served at
-  `GET /assets/fonts/{name}`, immutable cache). `@font-face` rules and the
-  body font stack live in `layout.go`; `tailwind.config.js` maps
-  `font-sans` / `font-mono` to the same families.
-- Utility classes live inside Go source strings (`html/**`, `web/**`,
-  `main.go`), scanned by the content globs in `tailwind.config.js`.
-- **Any change adding or renaming a utility class in Go requires
-  regenerating the stylesheet:**
+### Fichiers sources (embarqués via `go:embed`, servis par `web/assets.go`)
 
-  ```bash
-  ./tools/build-css.sh          # one-shot generation (CLI standalone, pinned) — Linux
-  ./tools/build-css.sh --watch  # watch mode during development
-  ```
+```text
+web/assets/tokens.css      # variables Nord, reset, typographie, focus, scrollbar, reduced-motion, @font-face
+web/assets/layout.css      # app shell (sidebar 240px, topbar 56px), tiroir mobile, tiroir KB, modales, palette, toasts
+web/assets/components.css  # boutons, champs, segmentés, vues KB, lecteur, éditeur, journal, graphe, aide-mémoire, .md, Chroma
+web/assets/app.js          # entrée ES module : thème, sidebar mobile, palette ⌘K, toasts, copie, confirmation inline, collage images, FSA local
+web/assets/kb.js           # filtres multi-critères, tri, Split/Grille/Tableau, lecteur /kb/panel, tiroir
+web/assets/editor.js       # éditeur unifié Incident/Note, onglets Édition/Aperçu, rendu Markdown serveur
+web/assets/graph.js        # graphe SVG : couches, recherche, pan/zoom, voisinage, inspecteur
+web/assets/journal.js      # composeur (type segmenté, sélecteur multi-KB), filtres d'historique
+web/assets/cheatsheet.js   # aide-mémoire SAP : onglets catégories + recherche instantanée
+web/assets/fonts/*.woff2   # Manrope (titres/marque), Plus Jakarta Sans (UI), JetBrains Mono (IDs/erreurs/tabular)
+```
 
-  ```powershell
-  powershell -File tools/build-css.ps1   # same contract — Windows
-  $env:CSS_WATCH = "1"; ...              # watch mode (PowerShell)
-  ```
+Routes servies par `main.go` :
 
-  The script caches the `tailwindcss` standalone CLI (no Node) in
-  `$HOME/.cache/grz` and writes the minified output to
-  `web/static/tailwind.css`, which is committed with the binary-side embed.
-- Page-level styles (body, `.md` markdown sections, SVG graph) remain
-  **inline** in `layout.go` / `kb_graph.go`, consuming `var(--g-*)` —
-  do not hard-code hex colors in CSS strings; change the values in
-  `palette.go` instead.
+- `GET /assets/{name}` → `web.ServeAsset` (CSS/JS embarqués, `nosniff`, `no-cache`).
+- `GET /assets/fonts/{name}` → `web.ServeFont` (polices embarquées, cache immuable).
+- `GET /api/sidebar` → `web.SidebarHandler.Data` : compteurs navigation, raccourcis
+  de tags (`cc_flow`, `sxmb`, …, `Sans tag`), fiches pour la palette ⌘K
+  (titre, complétude, réponse à copier).
+- `GET /cheatsheet` → `KBHandler.ShowCheatSheet` : vue Aide-mémoire SAP
+  structurée depuis les notes de la KB `SAP-CHEAT-SHEET` (`html/pages/cheatsheet.go`,
+  `ParseCheatSheet` + `PageCheatSheet`). Sans fiche source : état vide explicite.
+- `GET /?sans_tag=1` → filtre serveur « Sans tag » (en plus de `?tag=` AND).
 
-### Theming & Palette (Phases 3–4)
+### Tokens Nord (`tokens.css` — source de vérité unique)
 
-- Colors are **CSS variables** (`--g-*`), generated in the inline `<style>`
-  by `layout.go` (`themeCSSRules`): `:root` = Kally obsidian dark
-  (default), `[data-theme="light"]` = slate/white light ladder.
-  `palette.go` holds both maps (`paletteDark`, `paletteLight`) — same token
-  set, tests fail on drift (`TestThemePalettes`, `TestLayoutThemeVarRules`).
-- Tailwind tokens in `tailwind.config.js` reference `var(--g-*)`; the theme
-  is switched at runtime via `<html data-theme="light|dark">` set by the
-  **anti-FOUC init script** (place it BEFORE the stylesheet link) and the
-  navbar toggle (`#theme-toggle`, persisted in localStorage `grz-theme`).
-  Default follows `prefers-color-scheme`.
-- SVG colors must go through **CSS classes** (`kg-edge`, `kg-dot`,
-  `kg-label` set in the SVG stylesheet, colors `var(--g-*)`) — presentation
-  attributes cannot use `var()`.
-- Markdown code highlighting: goldmark-highlighting + Chroma in **classes
-  mode** (`chromahtml.WithClasses(true)`, prefix `chroma-`) — never inline
-  colors. Token-family colors live in the inline stylesheet (`.chroma-*`)
-  and MUST use the `g-syn-*` tokens (`g-syn-keyword`, `g-syn-string`,
-  `g-syn-comment`, `g-syn-error`) or `g-hi` — never `g-cyan`, `g-positive`,
-  `g-text` or `g-negative-text`, which do not reach 4.5:1 on `g-code`.
-  Extended families (kd/kt/fm/mb/…): update the rules in `layout.go` when a
-  new lexer family shows up unstyled.
+- `:root` = **Polar Night** sombre par défaut (`--bg`, `--surface`,
+  `--surface-alt`, `--hover`, `--border`, `--border-subtle`, `--text-hi`,
+  `--text`, `--muted`, `--accent`, `--accent-hover`, `--accent-soft`,
+  `--accent-text`, `--frost`, `--on-accent`, `--code-bg`, `--code-text`,
+  `--success`, `--warning`, `--danger`, `--danger-text`, `--success-soft`,
+  `--warning-soft`, `--danger-soft`, `--radius-*`, `--sidebar-w: 240px`,
+  `--topbar-h: 56px`, `--shadow-overlay`, `--ease-settle`).
+- `[data-theme="light"]` = **Snow Storm** clair (mêmes clés, accents Frost
+  assombris pour tenir AA). `--danger-text` est l'unique ajout au contrat
+  initial : en sombre, `#e2868f` sur `--surface` ne tenait que 4.30:1 ;
+  `--danger-text: #efa9b0` garantit >= 4.5:1 sur les surfaces ET `--code-bg`.
+- `html/pages/palette.go` est le miroir Go de `tokens.css` ;
+  `TestTokensCSSMatchesPalette` échoue à la moindre dérive.
+  `TestTokensContrastAA` vérifie 4.5:1 pour chaque paire texte/fond employée
+  dans les deux thèmes (y compris coloration Chroma sur `--code-bg`).
+- **Aucune couleur hexadécimale en dur** hors `tokens.css` : les composants,
+  SVG et états consomment `var(--*)`. `--danger`/`--success`/`--warning`
+  restent décoratifs (bordures, fills) ; les textes utilisent `--danger-text`,
+  `--text*`, `--accent-text`, `--success`, `--warning`, `--muted`.
+- Thème appliqué sans FOUC : script inline `grz-theme-init` dans `<head>`
+  AVANT les `<link rel="stylesheet">` (`localStorage grz-theme`, sinon
+  `prefers-color-scheme`), bascule par `[data-theme-toggle]` dans
+  `app.js` (sidebar : bouton unique « Snow Storm (Clair) / Polar Night
+  (Sombre) » ; icônes seules sur mobile). Le libellé est synchronisé par
+  `syncThemeControls` (`data-theme-name` / `data-theme-mode`).
 
-### Text Colors & Contrast (WCAG AA)
+### App Shell (`layout.go` + `layout.css`)
 
-- Every text/background pair used by the UI MUST reach **4.5:1**
-  (`html/pages/contrast_test.go`, `TestPaletteContrast`, both themes).
-- Use `g-text` for body copy, excerpts, labels, placeholders, tags,
-  secondary actions and empty-state mentions. `g-muted` / `g-subdue` are
-  decorative only and MUST NOT be used as a text color.
-- `g-accent` and `g-negative` are decorative tokens (SVG, borders, halos,
-  fills). Any **text** using those hues MUST use `g-accent-text` /
-  `g-negative-text`, which are tuned per theme for contrast.
-- `g-ink` is reserved for text placed on `g-accent` (primary buttons).
-- Read-only form fields reuse `g-widget` + `g-text` + `cursor-not-allowed`;
-  editable fields keep `g-block`.
-- **Nested surfaces use their own token.** `g-widget` is the card surface;
-  never reuse it as the background of an element *inside* a card (that made
-  `<code>`/`<pre>` invisible). Code surfaces use `g-code` plus a
-  `1px solid var(--g-border)` outline; code text is `g-hi` (`g-text` falls
-  under 4.5:1 on `g-code`). `html/pages/contrast_test.go`
-  (`TestCodeSurfaceDistinctFromWidget`) guards against the regression.
+- Grille `.app-shell` : sidebar `240px` + main `minmax(0, 1fr)`. Sidebar
+  sticky en desktop, tiroir coulissant sous `1024px` (`#sidebar-toggle`,
+  overlay, `aria-expanded`, fermeture Échap, `inert` hors écran).
+- Sidebar : marque Nodus (SVG `currentColor` + losange accent), déclencheur
+  `Rechercher… ⌘K`, navigation (`Fiches KB` compteur, `Graphe`, `Journal`
+  compteur, `Aide-mémoire SAP`, `aria-current="page"`), raccourcis de tags
+  (`#sidebar-tags` rempli depuis `/api/sidebar`, compteurs mono tabular),
+  `Dossier local` (FSA, `data-local-block`), bascule de thème en pied.
+- Topbar unique sticky `56px` : bouton menu mobile, fil d'Ariane
+  `Nodus / <Vue> / <Sous-écran éventuel> / <Tag éventuel>`, icônes
+  recherche/thème sur mobile, **un seul** CTA primaire `+ Nouvelle fiche`
+  (`/kb/new`) — jamais dupliqué sidebar/en-tête.
+- Tiroir KB global (`#kb-drawer`, `role="dialog"`, `aria-modal`, fermeture
+  Échap/overlay/bouton, focus restitué), palette ⌘K (`#command-palette`,
+  `role="dialog"`, pilotage ↑/↓/Entrée/Échap, raccourcis Ctrl/⌘+K et `/`),
+  région toasts `#grz-toasts` (`role="status"`, `aria-live="polite"`).
+- `html/pages/icons.go` centralise les SVG décoratifs (`aria-hidden`).
 
-### Form Errors: htmx Swap vs Native Fallback
+### Vues & comportements
 
-htmx does **not** swap the target of a `4xx`/`5xx` response. Therefore:
+- **Fiches KB (`/`)** : `PageAccueilWith` rend la barre d'outils (filtre live
+  `#kb-filter`, contrôle segmenté d'état `data-status-filter` Toutes /
+  Complètes / À compléter avec compteurs, tri `#kb-sort`, bascule
+  Split/Grille/Tableau `data-view-target`), la ligne de résultats
+  (`#kb-count`, note de filtre, `Réinitialiser`, `Recherche avancée`) puis
+  `#kb-workspace[data-kb-view="split|grid|table"]` :
+  - Split (défaut) : liste `#kb-list` (fiches `.kb-item`, `data-kb-open`,
+    `data-search`, `data-status`, `data-sort-*`) + lecteur `#kb-reader-host`
+    pré-rempli côté serveur pour la 1re fiche (fragment `PageKBDetailPanel`).
+    `kb.js` recharge `/kb/panel?id=…` au clic sans rechargement et intercepte
+    les wikilinks du lecteur.
+  - Grille `#kb-grid` (cartes `.kb-card`, un seul niveau de surface, pied à
+    filet, métadonnées texte nu) et Tableau `#kb-table` (en-têtes triables
+    `data-sort-column`, lignes 44px, scroll horizontal interne).
+  - Sur mobile (<1024px) et en Grille/Tableau desktop, le clic ouvre le
+    tiroir (`nodusDrawer.openId` → `/kb/panel`). Sans JS, chaque item reste
+    un lien natif `/kb/detail?id=…`.
+  - Complétude : `kb.IsComplete` = Erreur + Notes + Résolution non vides.
+    Doublons de symptôme : `kb.Duplicates` (clé = 1re ligne d'Erreur
+    normalisée) calculé par `KBService.Detail` (`dto.KBDetail.Duplicates`),
+    affiché en bandeau `--warning-soft` (`.kb-dup-warning`).
+  - Lecteur (`kbReaderPanel`, partagé page détail / split / tiroir) : barre
+    d'actions (ID, lien externe `k.Link` sinon ServiceNow, Wikilink
+    `[[ID]]` copiable, Graphe `/kb/graph?node=ID`, Modifier), titre H1 +
+    métadonnées en ligne (statut, module, tags, T-codes `/n` copiables,
+    date), alerte doublon, sections `Symptôme / message d'erreur`
+    (`--danger-soft`, `.kb-error-box`, Copier), `Notes & diagnostic`
+    (Markdown), `Résolution & modèle de réponse` (Copier la réponse ; vide →
+    `Compléter la fiche`), `Connexions & contexte` (liens sortants, fiches
+    entrantes, mentions du journal, KB liées), suppression discrète en pied
+    avec confirmation inline (`data-delete-trigger` / `-confirm` / `-cancel`).
+- **Éditeur unifié (`/kb/new`, `/kb/new/quick`, `/kb/edit`)** :
+  `editorPage` (kb_create.go) + `editor.js`. Bascule segmentée Incident SAP |
+  Note libre (`data-editor-mode`), onglets Édition | Aperçu
+  (`data-preview-target`, `#form-edit-pane` / `#form-preview-pane`), champs
+  Identifiant (unique, `readonly` en édition), Module, T-codes, Message
+  d'erreur (Incident) / Titre (Note), Tags, Lien externe, Notes (Markdown,
+  collage d'images `data-image-paste`), Résolution (Incident). Les champs du
+  mode masqué sont `hidden` + `disabled` (non soumis). Aperçu : Erreur en
+  `textContent` mono (jamais Markdown), Notes/Résolution rendues par
+  `POST /kb/local/render` (pipeline goldmark partagé). Validation : message
+  `#reponse-serveur`, champ `.field-error`, message sous champ
+  `[data-field-message-for]` synchronisé par `app.js`. Enregistrement local
+  FSA proposé **uniquement** à la création (`data-local-block`,
+  `#kb-local-save`, `data-local-save`), jamais sur `/kb/edit`.
+- **Métadonnées optionnelles KB** : `KB.Titre`, `KB.Module`, `KB.TCodes`,
+  `KB.Link` (zero ⇔ absents). `kbfile` les écrit en front matter seulement
+  si renseignées (`titre:`, `module:`, `tcodes:`, `link:`) — une fiche
+  historique garde exactement `tags: [...]`. `NormalizeModule`,
+  `NormalizeTCodes`, `KBTCodes` (explicites + extraits, bornés à 3) vivent
+  dans `internal/domain/kb`.
+- **Graphe (`/kb/graph`)** : SVG inline rendu serveur (`graphEdges` /
+  `graphNodes`, classes `.kg-*` stylées dans `components.css`) + `graph.js` :
+  couches `Tags` / `T-codes` / `Liens [[…]]`, recherche de nœud
+  (`#graph-search` + `#graph-suggestions`), zoom boutons/molette, pan
+  pointeur, surlignage des voisins (`.kg-dim` = `opacity: .2`, `.kg-hot`),
+  double-clic KB → fiche, tag → `/?tag=…`, T-code → `/kb/search?q=…`,
+  inspecteur 320px (`#graph-inspection` : compteurs, détail, action, voisins
+  cliquables), paramètre `?node=ID` pour focaliser un nœud.
+- **Journal (`/journal`)** : `journal.js` pilote le composeur (type segmenté
+  Note/Résolu/À suivre vers l'input caché `kind`, sélecteur multi-KB
+  déployable `data-kb-multiselect` avec recherche et cases `name="kb"`) et
+  les filtres d'historique (recherche `#journal-filter`, type
+  `data-journal-kind-filter`, compteur `#journal-count`). Le premier ID coché
+  est envoyé comme `kb` ; les suivants sont ajoutés en wikilinks `[[ID]]`
+  dans le contenu au submit. Timeline groupée par date française
+  (`.journal-day`, `data-journal-day`), suppression inline par jour.
+  Édition legacy/structurée et recherche plein texte conservées.
+- **Aide-mémoire SAP (`/cheatsheet`)** : `ParseCheatSheet` classe les
+  sections `## N.` de `SAP-CHEAT-SHEET` en 5 catégories (Transactions
+  essentielles, Achats PR/PO, Fournisseurs & Stocks, IDocs & Interfaces,
+  Jointures & Cas pratiques) ; tableaux `.cheat-table`, codes de la 1re
+  colonne copiables (`data-copy-code`), onglets + recherche instantanée
+  `cheatsheet.js`.
+- **Palette ⌘K** (`app.js`) : commandes statiques (Nouvelle fiche, Note
+  libre, Graphe, Journal, Aide-mémoire, Recherche avancée, vues Split /
+  Grille / Tableau via `window.nodusSetView`, bascule de thème) + fiches KB
+  depuis `/api/sidebar` (ouvrir `/kb/detail?id=…`, ou « Copier la réponse »
+  si Résolution non vide). Pilotage clavier complet, focus rendu à la
+  fermeture.
+- **Bibliothèque locale FSA** (`app.js`, inchangée sur le contrat) :
+  `showDirectoryPicker` + IndexedDB `grz-local-kb`, transformations
+  `/kb/local/serialize|parse|render`, injection dans `#kb-list`, `#kb-grid`,
+  `#kb-table-rows` (`[data-local-entry]`), lecteur/tiroir local, Modifier
+  (`/kb/new?local=1&id=…`), Supprimer (`removeEntry`), bascule d'écriture
+  locale interceptée en capture sur `form[data-local-save]`. Un filtre
+  serveur actif (`data-server-filter="1"`) suspend l'injection.
 
-- Request carries `HX-Request: true` → respond **200 + the message node
-  only** so `#reponse-serveur` is replaced and the error is visible.
-- Native POST (no JavaScript) → respond the **full pre-filled form page**
-  with the validation message and the proper status (`400` invalid,
-  `409` duplicate). Values already typed are preserved through
-  `pages.FormulaireKB{Valeurs, Message}` and `PageKBCreateWith` /
-  `PageKBEditWith`.
-- Same rule for **navigation after a POST** (Create, Update, Delete via
-  `web.redirectTo`): htmx → `200 + HX-Redirect` (the AJAX request would
-  follow a 303 and stay on the current URL); native → `303`.
-- The faulty field is flagged with the `.field-error` class (outline
-  `var(--g-negative-text)`), removed on the first `input` event. Never
-  inject an inline `#dc322f` outline: colors must follow the active theme.
-- Labels are bound to controls (`for="field-<nom>"` / matching `id`), and a
-  control carries exactly **one** `class` attribute (append modifiers to
-  the class string, never emit a second `Class(...)`).
+### Règles front-end à respecter
 
+- **Zéro classe utilitaire Tailwind** dans le HTML Go ; les tests
+  (`TestAssetsNoTailwind`) échouent si `max-w-[`, `grid-cols-`, `text-g-`,
+  `rounded-xl`, `hx-post`, etc. réapparaissent.
+- **Zéro `window.alert` / `window.confirm`** : toasts (`window.grzToast` /
+  `window.nodusToast`) et confirmations inline (`data-delete-*`).
+- **Aucun `innerHTML` avec des données utilisateur** : texte via
+  `textContent` ; seul le HTML Markdown rendu par le serveur
+  (`/kb/local/render`, goldmark échappé) est injecté dans les zones `.md`.
+- Animations 140–200 ms sur `transform`/`opacity` uniquement ;
+  `@media (prefers-reduced-motion: reduce)` neutralise tout dans `tokens.css`.
+- Cibles tactiles ≥ 40 px (`.btn`, `.seg-btn`, `.icon-btn`, `.input`,
+  `.nav-item`, `.search-clear`, `.md-code-copy`…) ; `focus-visible` visible
+  partout (`2px solid var(--frost)`).
+- Pas de débordement horizontal à `320px`, `768px`, `1024px`, `1440px` :
+  `min-width: 0` sur les conteneurs flex/grid, tableaux dans `.table-wrap`
+  (`overflow-x: auto`), sidebar en tiroir sous `1024px`.
+- **Validation avant livraison** : `go test ./...`, puis smoke test navigateur
+  (console sans erreur, Échap opérationnel sur sidebar mobile / tiroir /
+  palette, thèmes clair/sombre). Les tests front (`design_system_test.go`,
+  `home_test.go`, `kb_detail_test.go`, `kb_form_test.go`, `kb_graph_test.go`,
+  `journal_test.go`, `search_test.go`, `cheatsheet_test.go`,
+  `front_ui_test.go`, `local_kb_test.go`) couvrent les contrats ci-dessus.
+- **Journal de la migration Nord** : `docs/plan-nord.md` (contexte historique
+  de la passe précédente, partiellement superseded par la présente refonte).

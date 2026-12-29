@@ -19,6 +19,8 @@ func newFontMux() *http.ServeMux {
 // fontNames : les deux polices variables embarquées (axe de poids complet,
 // découpé en sous-ensembles par le CDN Google Fonts à la génération).
 var fontNames = []string{
+	"manrope-latin.woff2",
+	"manrope-latin-ext.woff2",
 	"plus-jakarta-sans.woff2",
 	"jetbrains-mono.woff2",
 }

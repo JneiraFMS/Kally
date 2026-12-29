@@ -16,44 +16,98 @@ func newTestJournalDir(t *testing.T) string {
 	return t.TempDir()
 }
 
-// TestMDJournalSaveAndByDate : une entrée est persistée dans un fichier
-// journal-<date>.md dont le contenu EST le markdown de la note (pas de
-// surcharge KB : pas de sections Erreur/Notes/Résolution).
+// TestMDJournalSaveAndByDate : une entrée legacy est persistée dans un
+// fichier journal-<date>.md dont le contenu EST le markdown de la note (pas
+// de surcharge KB : pas de sections Erreur/Notes/Résolution).
 func TestMDJournalSaveAndByDate(t *testing.T) {
 	dir := newTestJournalDir(t)
 	repo := NewMDJournalRepository(dir)
 	ctx := context.Background()
 
-	entry, err := domainjournal.New("2026-11-03", "**Une** note libre\n\n- item 1")
+	day, err := domainjournal.NewDay("2026-11-03", []domainjournal.Item{{
+		Kind:    domainjournal.KindNote,
+		Content: "**Une** note libre\n\n- item 1",
+	}})
 	if err != nil {
-		t.Fatalf("New(): %v", err)
+		t.Fatalf("NewDay(): %v", err)
 	}
-	if err := repo.Save(ctx, entry); err != nil {
+	if err := repo.Save(ctx, day); err != nil {
 		t.Fatalf("Save() inattendu: %v", err)
 	}
 
-	// Le fichier porte le contenu brut, sans entête
+	// Le fichier legacy porte le contenu brut, sans entête
 	raw, err := os.ReadFile(filepath.Join(dir, "journal-2026-11-03.md"))
 	if err != nil {
 		t.Fatalf("fichier journal manquant: %v", err)
 	}
-	if !strings.Contains(string(raw), "**Une** note libre") {
-		t.Errorf("le markdown libre n'est pas stocké tel quel: %q", raw)
+	if string(raw) != "**Une** note libre\n\n- item 1" {
+		t.Errorf("le markdown legacy n'est pas stocké brut: %q", raw)
 	}
-	if strings.Contains(string(raw), "## Erreur") {
-		t.Errorf("format KB (sections Erreur/Notes/Résolution) leaké dans le journal: %q", raw)
+	if strings.Contains(string(raw), "## Erreur") || strings.Contains(string(raw), "kally-journal") {
+		t.Errorf("format enrichi/KB leaké dans une note legacy: %q", raw)
 	}
 
 	loaded, err := repo.ByDate(ctx, "2026-11-03")
 	if err != nil {
 		t.Fatalf("ByDate() inattendu: %v", err)
 	}
-	if loaded.Date != "2026-11-03" || loaded.Content != entry.Content {
+	if loaded.Date != "2026-11-03" || len(loaded.Items) != 1 || loaded.Items[0].Content != day.Items[0].Content {
 		t.Errorf("ByDate() = %+v, want contenu tel quel", loaded)
 	}
 
 	if _, err := repo.ByDate(ctx, "2026-10-30"); !errors.Is(err, domainjournal.ErrNotFound) {
 		t.Errorf("ByDate() absent = %v, want ErrNotFound", err)
+	}
+}
+
+// TestMDJournalStructuredRoundTrip : une journée enrichie (heure, type, KB
+// liée, plusieurs entrées) est relue à l'identique ; un fichier legacy
+// existant reste lisible sans migration.
+func TestMDJournalStructuredRoundTrip(t *testing.T) {
+	dir := newTestJournalDir(t)
+	repo := NewMDJournalRepository(dir)
+	ctx := context.Background()
+
+	day, err := domainjournal.NewDay("2026-11-03", []domainjournal.Item{
+		{Time: "09:30", Kind: domainjournal.KindResolved, KBLink: "KB-0001", Content: "**Résolu**\n\nligne 2"},
+		{Time: "14:05", Kind: domainjournal.KindTodo, KBLink: "KB-0002", Content: "à suivre"},
+	})
+	if err != nil {
+		t.Fatalf("NewDay(): %v", err)
+	}
+	if err := repo.Save(ctx, day); err != nil {
+		t.Fatalf("Save(): %v", err)
+	}
+
+	loaded, err := repo.ByDate(ctx, "2026-11-03")
+	if err != nil {
+		t.Fatalf("ByDate(): %v", err)
+	}
+	if len(loaded.Items) != 2 || loaded.Items[0] != day.Items[0] || loaded.Items[1] != day.Items[1] {
+		t.Errorf("ByDate() = %+v, want %+v", loaded, day)
+	}
+
+	// Le fichier structuré porte l'en-tête et les marqueurs
+	raw, err := os.ReadFile(filepath.Join(dir, "journal-2026-11-03.md"))
+	if err != nil {
+		t.Fatalf("fichier journal manquant: %v", err)
+	}
+	if !strings.Contains(string(raw), "<!-- kally-journal:1 -->") ||
+		!strings.Contains(string(raw), `"kind":"resolu"`) ||
+		!strings.Contains(string(raw), `"kb":"KB-0002"`) {
+		t.Errorf("format structuré incomplet: %q", raw)
+	}
+
+	// Un fichier legacy écrit à la main reste lu sans erreur
+	if err := os.WriteFile(filepath.Join(dir, "journal-2026-11-04.md"), []byte("note brute\nsur deux lignes"), 0o644); err != nil {
+		t.Fatalf("écriture legacy: %v", err)
+	}
+	legacy, err := repo.ByDate(ctx, "2026-11-04")
+	if err != nil {
+		t.Fatalf("ByDate(legacy): %v", err)
+	}
+	if !legacy.Legacy() || legacy.Items[0].Content != "note brute\nsur deux lignes" {
+		t.Errorf("ByDate(legacy) = %+v", legacy)
 	}
 }
 
@@ -86,8 +140,8 @@ func TestMDJournalExistsAndEntries(t *testing.T) {
 }
 
 // TestMDJournalIgnoresForeignFiles : le répertoire est partagé avec les KB
-// — un fichier KB.md ou un journal- au nom invalide ne doit pas faire
-// échouer la liste du journal.
+// — un fichier KB.md, un journal- au nom invalide ou un journal vide ne doit
+// pas faire échouer la liste du journal.
 func TestMDJournalIgnoresForeignFiles(t *testing.T) {
 	dir := newTestJournalDir(t)
 	repo := NewMDJournalRepository(dir)
@@ -95,13 +149,15 @@ func TestMDJournalIgnoresForeignFiles(t *testing.T) {
 
 	_ = mustSaved(t, repo, ctx, "2026-11-03", "une seule entrée")
 
-	// Une KB (sans préfixe journal) et un fichier au nom corrompu cohabitent
 	foreign := "# KB-0001\n\n## Erreur\nx\n"
 	if err := os.WriteFile(filepath.Join(dir, "KB-0001.md"), []byte(foreign), 0o644); err != nil {
 		t.Fatalf("écriture KB étrangère: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "journal-corrompu.md"), []byte("x"), 0o644); err != nil {
 		t.Fatalf("écriture corrompue: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "journal-2026-11-05.md"), []byte("  \n"), 0o644); err != nil {
+		t.Fatalf("écriture vide: %v", err)
 	}
 
 	entries, err := repo.Entries(ctx)
@@ -159,11 +215,14 @@ func TestMDKBRepositorySkipsJournalFiles(t *testing.T) {
 	journalRepo := NewMDJournalRepository(dir)
 	ctx := context.Background()
 
-	journalEntry, err := domainjournal.New("2026-11-03", "note libre")
+	journalDay, err := domainjournal.NewDay("2026-11-03", []domainjournal.Item{{
+		Kind:    domainjournal.KindNote,
+		Content: "note libre",
+	}})
 	if err != nil {
-		t.Fatalf("New(): %v", err)
+		t.Fatalf("NewDay(): %v", err)
 	}
-	if err := journalRepo.Save(ctx, journalEntry); err != nil {
+	if err := journalRepo.Save(ctx, journalDay); err != nil {
 		t.Fatalf("Save() journal: %v", err)
 	}
 
@@ -176,14 +235,17 @@ func TestMDKBRepositorySkipsJournalFiles(t *testing.T) {
 	}
 }
 
-func mustSaved(t *testing.T, repo *MDJournalRepository, ctx context.Context, date, content string) domainjournal.Entry {
+func mustSaved(t *testing.T, repo *MDJournalRepository, ctx context.Context, date, content string) domainjournal.Day {
 	t.Helper()
-	entry, err := domainjournal.New(date, content)
+	day, err := domainjournal.NewDay(date, []domainjournal.Item{{
+		Kind:    domainjournal.KindNote,
+		Content: content,
+	}})
 	if err != nil {
-		t.Fatalf("New(%q): %v", date, err)
+		t.Fatalf("NewDay(%q): %v", date, err)
 	}
-	if err := repo.Save(ctx, entry); err != nil {
+	if err := repo.Save(ctx, day); err != nil {
 		t.Fatalf("Save(%q): %v", date, err)
 	}
-	return entry
+	return day
 }

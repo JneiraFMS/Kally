@@ -1,286 +1,189 @@
 package pages
 
 import (
-	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"grz/internal/application/dto"
+	domainjournal "grz/internal/domain/journal"
 	kb "grz/internal/domain/kb"
-
-	"maragu.dev/gomponents"
 )
 
-// renderNode sérialise un composant gomponents en HTML.
-func renderNode(t *testing.T, n gomponents.Node) string {
-	t.Helper()
-	var buf bytes.Buffer
-	if err := n.Render(&buf); err != nil {
-		t.Fatalf("Render() inattendu: %v", err)
-	}
-	return buf.String()
-}
+func TestReaderPanelSectionsAndActions(t *testing.T) {
+	detail := sampleDetail(t, "KB06644754", "Bonjour,\n\nRéponse type.")
+	html := renderedPage(t, PageKBDetailPanel(detail))
 
-func TestPageKBDetailRendersNoteStyle(t *testing.T) {
-	k, err := kb.NewKB("KB-0001", "Division par zéro", "", "Vérifier le diviseur", "calcul")
-	if err != nil {
-		t.Fatalf("NewKB(): %v", err)
-	}
-	related := []kb.KB{}
-	if k2, err := kb.NewKB("KB-0002", "Autre problème", "n", "r", "calcul"); err == nil {
-		related = append(related, k2)
-	}
-
-	html := renderNode(t, PageKBDetail("/kb/detail", dto.KBDetail{KB: k, Related: related, Neighbors: related}))
-
-	// Titre de la note : h1 (sémantique) contenant le lien vers l'article
-	// ServiceNow de la KB, ouverture dans un nouvel onglet sécurisée.
-	if !strings.Contains(html, `<h1 class="font-mono`) {
-		t.Errorf("le titre de note n'est pas un H1:\n%s", html)
-	}
 	for _, want := range []string{
-		`href="https://airbus.service-now.com/kb_view.do?sysparm_article=`,
-		`target="_blank"`,
-		`rel="noopener noreferrer"`,
-		">KB-0001</a></h1>",
+		`id="kb-panel"`, `class="kb-reader"`, `data-kb-id="KB06644754"`, `data-kb-module="SAP MM"`,
+		`ServiceNow`, `https://airbus.service-now.com/kb_view.do?sysparm_article=KB06644754`,
+		`data-copy-wikilink="[[KB06644754]]"`, `Wikilink`,
+		`/kb/graph?node=KB06644754`, `Graphe`, `/kb/edit?id=KB06644754`, `Modifier`,
+		`Please enter Purchasing org`, `Fiche complète`, `Mis à jour`,
+		`Symptôme / message d&#39;erreur`, `class="kb-error-box mono"`, `Copier le message`, `data-copy-target="#kb-error-text"`,
+		`Notes &amp; diagnostic`, `Résolution &amp; modèle de réponse`, `Copier la réponse`, `data-copy-target="#kb-resolution-text"`,
+		`Connexions &amp; contexte`,
+		`data-delete-trigger="1"`, `data-delete-confirm="1"`, `data-delete-cancel="1"`, `Confirmer`, `Annuler`,
 	} {
 		if !strings.Contains(html, want) {
-			t.Errorf("le titre ne pointe pas l'article ServiceNow (%q):\n%s", want, html)
+			t.Errorf("fragment lecteur sans %q", want)
 		}
 	}
-
-	// Chaque section remplie est un H2 suivi som texte ; la section vide
-	// (Notes ici) ne s'affiche pas du tout.
-	for _, titre := range []string{"Erreur", "Résolution"} {
-		if !strings.Contains(html, "<h2") || !strings.Contains(html, ">"+titre+"</h2>") {
-			t.Errorf("la section %q n'est pas un H2", titre)
-		}
+	if strings.Contains(html, "window.confirm") || strings.Contains(html, "onsubmit") {
+		t.Errorf("dialogue navigateur encore présent dans le lecteur")
 	}
-
-	// Texte des sections remplies
-	if !strings.Contains(html, "Division par zéro") || !strings.Contains(html, "Vérifier le diviseur") {
-		t.Errorf("texte de section manquant")
-	}
-
-	// La section vide n'existe plus dans le rendu : ni titre, ni Mention « — vide — ».
 	if strings.Contains(html, "— vide —") {
-		t.Errorf("section vide encore rendue (mention « — vide — »):\n%s", html)
-	}
-
-	// Badge tag cliquable vers le filtre (migré sur /?tag=)
-	if !strings.Contains(html, "/?tag=calcul") {
-		t.Errorf("badge tag cliquable manquant")
-	}
-
-	// KB liée par tag : navigation interne conservée + lien vers l'article
-	// ServiceNow, compact (pas les classes d'un titre).
-	if !strings.Contains(html, "/kb/detail?id=KB-0002") {
-		t.Errorf("lien interne vers KB liée manquant:\n%s", html)
-	}
-	if !strings.Contains(html, `sysparm_article=KB-0002`) {
-		t.Errorf("lien ServiceNow de la KB liée manquant:\n%s", html)
-	}
-	if strings.Contains(html, `text-xl font-semibold text-g-hi hover:underline">KB-0002`) {
-		t.Errorf("la KB liée réutilise les classes du titre (style de liste écrasé):\n%s", html)
-	}
-
-	// Pas les anciens blocs gris mono
-	if strings.Contains(html, "bg-gray-50") {
-		t.Errorf("ancien style bg-gray-50 encore présent")
-	}
-
-	// Aucun débris de débogage jeté dans la note
-	if strings.Contains(html, "sdfsdf") {
-		t.Errorf("débris de débogage rendu dans la note:\n%s", html)
+		t.Errorf("section Résolution remplie ne doit pas afficher l'état vide")
 	}
 }
 
-// TestPageKBDetailHidesEmptySections : la forme suit le contenu — une KB
-// créée en mode libre (seule la note est remplie) n'affiche pas les sections
-// Erreur et Résolution vides.
-func TestPageKBDetailHidesEmptySections(t *testing.T) {
-	k, err := kb.NewKB("KB-0001", "", "note libre", "")
-	if err != nil {
-		t.Fatalf("NewKB(): %v", err)
+func TestReaderEmptyResolutionAndDuplicates(t *testing.T) {
+	k := sampleKB(t, "KB0103106", "PO is archived", "Notes", "", "cc_flow")
+	detail := dto.KBDetail{
+		KB:         k,
+		KnownIDs:   []string{k.ID, "INC009977358"},
+		Duplicates: []string{"INC009977358"},
 	}
-
-	html := renderNode(t, PageKBDetail("/kb/detail", dto.KBDetail{KB: k}))
-
-	if strings.Contains(html, ">Erreur</h2>") || strings.Contains(html, ">Résolution</h2>") {
-		t.Errorf("sections vides rendues malgré leur absence de contenu:\n%s", html)
-	}
-	if !strings.Contains(html, ">Notes</h2>") {
-		t.Errorf("section Notes absente du détail:\n%s", html)
-	}
-	if !strings.Contains(html, "note libre") {
-		t.Errorf("contenu de la KB libre absent:\n%s", html)
-	}
-}
-
-// TestPageKBDetailKeepsFilledSections : une section remplie apparaît ; une
-// section vide reste masquée, même si une autre est prolongée.
-func TestPageKBDetailKeepsFilledSections(t *testing.T) {
-	k, err := kb.NewKB("KB-0001", "trace d'erreur", "notes", "")
-	if err != nil {
-		t.Fatalf("NewKB(): %v", err)
-	}
-
-	html := renderNode(t, PageKBDetail("/kb/detail", dto.KBDetail{KB: k}))
-
-	if !strings.Contains(html, ">Erreur</h2>") || !strings.Contains(html, ">Notes</h2>") {
-		t.Errorf("sections remplies invisibles:\n%s", html)
-	}
-	if strings.Contains(html, ">Résolution</h2>") {
-		t.Errorf("section Résolution vide rendue:\n%s", html)
-	}
-}
-
-// TestPageKBDetailRendersSectionsContent : la section Erreur est rendue en
-// bloc monospace (traces de pile lues ligne à ligne), Notes/Résolution sont
-// rendues comme du markdown (gras, listes, code), le HTML brut du contenu
-// markdown n'est jamais exécuté.
-func TestPageKBDetailRendersSectionsContent(t *testing.T) {
-	k, err := kb.NewKB(
-		"KB-0001",
-		"panic: runtime error\n\n\tat module.go:42 in call()",
-		"voir **les notes** et `une commande`",
-		"## Résolution en markdown\n- étape un\n- étape deux",
-	)
-	if err != nil {
-		t.Fatalf("NewKB(): %v", err)
-	}
-
-	html := renderNode(t, PageKBDetail("/kb/detail", dto.KBDetail{KB: k}))
-
-	// Erreur : bloc <pre> monospace, texte brut (pas du markdown)
-	if !strings.Contains(html, `<pre class="font-mono`) {
-		t.Errorf("la section Erreur doit être un <pre> monospace:\n%s", html)
-	}
-	if !strings.Contains(html, "panic: runtime error") {
-		t.Errorf("le texte de la section Erreur est perdu")
-	}
-
-	// Notes : markdown rendu
-	if !strings.Contains(html, "<strong>les notes</strong>") {
-		t.Errorf("le markdown des Notes n'est pas rendu (gras absent):\n%s", html)
-	}
-	if !strings.Contains(html, "<code>une commande</code>") {
-		t.Errorf("le code inline des Notes n'est pas rendu")
-	}
-
-	// Résolution : markdown rendu (liste)
-	if !strings.Contains(html, "<h2>Résolution en markdown</h2>") {
-		t.Errorf("le titre markdown de la Résolution n'est pas rendu:\n%s", html)
-	}
-	if !strings.Contains(html, "<li>") {
-		t.Errorf("la liste de la Résolution n'est pas rendue")
-	}
-
-	// Classe conteneur pour les styles markdown
-	if !strings.Contains(html, `class="md"`) {
-		t.Errorf("les sections markdown doivent porter la classe md")
-	}
-
-	// Conteneur de code stylé (bloc) pour les sections markdown
-	if !strings.Contains(html, ".md pre") {
-		t.Errorf("styles markdown manquants (.md pre)")
-	}
-}
-
-// TestPageKBDetailErreurCodeSurface : la trace de la section Erreur utilise
-// la surface de code (g-code) et un texte g-hi : g-text tomberait sous
-// 4.5:1 sur ce fond plus clair.
-func TestPageKBDetailErreurCodeSurface(t *testing.T) {
-	k, err := kb.NewKB("KB-0001", "panic: runtime error", "", "")
-	if err != nil {
-		t.Fatalf("NewKB(): %v", err)
-	}
-
-	html := renderNode(t, PageKBDetail("/kb/detail", dto.KBDetail{KB: k}))
-
-	start := strings.Index(html, `<pre class="font-mono`)
-	if start < 0 {
-		t.Fatalf("section Erreur sans <pre> monospace:\n%s", html)
-	}
-	end := strings.Index(html[start:], ">")
-	tag := html[start : start+end+1]
-
-	for _, want := range []string{"bg-g-code", "text-g-hi", "border-g-border"} {
-		if !strings.Contains(tag, want) {
-			t.Errorf("le <pre> de la section Erreur n'a pas %q :\n%s", want, tag)
+	html := renderedPage(t, PageKBDetailPanel(detail))
+	for _, want := range []string{
+		`class="kb-dup-warning"`, `Symptôme identique dans`, `INC009977358`,
+		`Fiche à compléter`, `Compléter la fiche`, `/kb/edit?id=KB0103106`,
+		`Aucune résolution enregistrée`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("lecteur sans %q", want)
 		}
 	}
-	if strings.Contains(tag, "text-g-text") {
-		t.Errorf("le <pre> de la section Erreur garde text-g-text (contraste insuffisant sur g-code) :\n%s", tag)
+}
+
+func TestReaderConnectionsOutgoingBacklinksJournal(t *testing.T) {
+	k := sampleKB(t, "KB1", "Erreur", "Voir [[KB2]] et [[KB9999]]", "Résolution", "cc_flow")
+	backlink := sampleKB(t, "KB3", "Erreur liée", "", "", "sap")
+	detail := dto.KBDetail{
+		KB:         k,
+		KnownIDs:   []string{"KB1", "KB2", "KB3"},
+		Backlinks:  []kb.KB{backlink},
+		Neighbors:  []kb.KB{backlink},
+		Related:    []kb.KB{},
+		Duplicates: nil,
+		JournalBacklinks: []domainjournal.Backlink{{
+			Date: "2026-11-02",
+			Item: domainjournal.Item{Time: "09:30", Kind: domainjournal.KindResolved, Content: "Ticket résolu via KB1"},
+		}},
+	}
+	html := renderedPage(t, PageKBDetailPanel(detail))
+	for _, want := range []string{
+		`Liens sortants`, `KB2`, `KB9999`, `class="conn-link mono is-missing"`,
+		`Fiches entrantes`, `KB3`, `Erreur liée`,
+		`Mentions dans le journal`, `2026-11-02`, `09:30`, `Résolu`, `Ticket résolu via KB1`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("connexions sans %q", want)
+		}
 	}
 }
 
-// TestPageKBDetailMarkdownIsSafe : du HTML brut dans le markdown ne doit pas
-// ressortir tel quel (aucune option Unsafe).
-func TestPageKBDetailMarkdownIsSafe(t *testing.T) {
-	k, err := kb.NewKB("KB-0001", "e", "notes <script>alert(1)</script>", "<b>gras</b>")
-	if err != nil {
-		t.Fatalf("NewKB(): %v", err)
-	}
-
-	html := renderNode(t, PageKBDetail("/kb/detail", dto.KBDetail{KB: k}))
-
-	if strings.Contains(html, "<script>alert(1)") {
-		t.Errorf("le HTML brut du markdown est injecté tel quel:\n%s", html)
-	}
-	if strings.Contains(html, "<b>gras</b>") {
-		t.Errorf("le HTML brut inline est injecté tel quel:\n%s", html)
+func TestReaderExternalLinkOverride(t *testing.T) {
+	k := sampleKB(t, "KB-1", "e", "n", "r", "sap")
+	k.Link = "https://example.test/ticket/42"
+	html := renderedPage(t, PageKBDetailPanel(dto.KBDetail{KB: k, KnownIDs: []string{"KB-1"}}))
+	for _, want := range []string{`href="https://example.test/ticket/42"`, `Lien externe`, `rel="noopener noreferrer"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("lien externe sans %q", want)
+		}
 	}
 }
 
-// TestPageKBDetailEmptySectionsHidden : les sections vides disparaissent de
-// la fiche (une KB créée en mode libre garde sa forme) ; en aucun cas une
-// mention délavée n'apparaît (couvert au contaste par l'absence de rendu).
-func TestPageKBDetailEmptySectionsHidden(t *testing.T) {
-	k, err := kb.NewKB("KB-0001", "Erreur seule", "", "")
-	if err != nil {
-		t.Fatalf("NewKB(): %v", err)
+func TestPageKBDetailFullPage(t *testing.T) {
+	detail := sampleDetail(t, "KB1", "Résolution")
+	html := renderedPage(t, PageKBDetail("/kb/detail", detail))
+	for _, want := range []string{`Retour aux fiches`, `id="kb-panel"`, `id="sidebar"`, `aria-current="page"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("page détail sans %q", want)
+		}
 	}
+	noNestedAnchors(t, html)
+}
 
-	html := renderNode(t, PageKBDetail("/kb/detail", dto.KBDetail{KB: k}))
-
-	if strings.Count(html, "— vide —") != 0 {
-		t.Errorf("sections vides encore rendues (mention « — vide — »):\n%s", html)
+func TestMarkdownRenderingSafeAndHighlighted(t *testing.T) {
+	html := markdownDetailHTML(t, "KB-MD", "e", "```go\nfmt.Println(1)\n```\n\n| A | B |\n|---|---|\n| 1 | 2 |", "")
+	for _, want := range []string{
+		`class="md"`, `class="md-code-block"`, `class="md-code-lang">go</span>`, `class="md-code-copy"`,
+		`chroma-`, `<table>`, `md-code-copy-label`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("markdown sans %q", want)
+		}
 	}
-	if strings.Contains(html, ">Notes</h2>") || strings.Contains(html, ">Résolution</h2>") {
-		t.Errorf("titres de sections vides rendus:\n%s", html)
+	if strings.Contains(html, `style="color`) {
+		t.Errorf("coloration inline interdite (mode classes uniquement)")
 	}
-	if strings.Contains(html, "text-g-subdue") {
-		t.Errorf("mentions importantes encore en g-subdue (contraste):\n%s", html)
+	if strings.Contains(html, "fmt.Println(1)") && strings.Contains(html, "<span style") {
+		t.Errorf("bloc de code avec style inline")
+	}
+	// HTML brut du contenu utilisateur neutralisé (pas de script injecté).
+	evil := markdownDetailHTML(t, "KB-XSS", "e", "<script>alert(1)</script> <img src=x onerror=alert(1)>", "")
+	if strings.Contains(evil, "<script>alert(1)</script>") || strings.Contains(evil, "<img src=x onerror=alert(1)>") {
+		t.Errorf("HTML brut utilisateur rendu sans échappement")
 	}
 }
 
-// TestPageKBDetailHasDeleteAction : la barre d'actions expose une
-// suppression en POST natif (fonctionne sans JS) avec confirmation htmx.
-func TestPageKBDetailHasDeleteAction(t *testing.T) {
-	k, err := kb.NewKB("KB-0001", "e", "n", "r")
+func TestWikiLinksRendered(t *testing.T) {
+	k := sampleKB(t, "KB1", "e", "Voir [[KB2]] et [[KB9999]]", "r", "sap")
+	html := renderedPage(t, PageKBDetailPanel(dto.KBDetail{KB: k, KnownIDs: []string{"KB1", "KB2"}}))
+	for _, want := range []string{
+		`href="/kb/detail?id=KB2"`, `class="wikilink"`,
+		`href="/kb/new?id=KB9999"`, `class="wikilink wikilink-missing"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("wikilinks sans %q", want)
+		}
+	}
+	// L'Erreur reste une trace brute, jamais transformée en wikilink.
+	k2 := sampleKB(t, "KB1", "Erreur [[KB2]]", "n", "r", "sap")
+	html2 := renderedPage(t, PageKBDetailPanel(dto.KBDetail{KB: k2, KnownIDs: []string{"KB1", "KB2"}}))
+	if strings.Contains(html2, `href="/kb/detail?id=KB2"`) {
+		t.Errorf("wikilink rendu dans la trace d'erreur")
+	}
+}
+
+func TestComponentsCSSDesignGuardrails(t *testing.T) {
+	cssData, err := os.ReadFile(filepath.Join("..", "..", "web", "assets", "components.css"))
 	if err != nil {
-		t.Fatalf("NewKB(): %v", err)
+		t.Fatalf("components.css introuvable: %v", err)
 	}
-
-	html := renderNode(t, PageKBDetail("/kb/detail", dto.KBDetail{KB: k}))
-
-	if !strings.Contains(html, `action="/kb/delete"`) || !strings.Contains(html, `method="post"`) {
-		t.Errorf("formulaire de suppression natif manquant:\n%s", html)
+	layoutData, err := os.ReadFile(filepath.Join("..", "..", "web", "assets", "layout.css"))
+	if err != nil {
+		t.Fatalf("layout.css introuvable: %v", err)
 	}
-	if !strings.Contains(html, `name="id" value="KB-0001"`) {
-		t.Errorf("champ caché id du formulaire de suppression manquant")
+	css := string(cssData)
+	allCSS := css + string(layoutData)
+	for _, want := range []string{
+		".seg-btn[aria-pressed=\"true\"]",
+		".kb-workspace[data-kb-view=\"grid\"]",
+		".kb-table",
+		".kb-card",
+		".kb-drawer",
+		".palette-result",
+		".md-code-copy",
+		".chroma-k",
+		".kg-dim", "opacity: 0.2",
+		".cheat-code",
+		"@media (max-width: 1023px)", "@media (max-width: 767px)",
+	} {
+		if !strings.Contains(allCSS, want) {
+			t.Errorf("CSS sans %q", want)
+		}
 	}
-	// Confirmation UNIQUE et native (dialogue du navigateur), valable avec
-	// comme sans htmx — hx-confirm en doublon demandait deux confirmations
-	// quand htmx est actif (le dialogue natif s'exécute au dispatch).
-	if !strings.Contains(html, `onsubmit`) || !strings.Contains(html, "confirm") {
-		t.Errorf("confirmation native de suppression manquante:\n%s", html)
+	// Cibles tactiles : 40 px minimum pour les contrôles principaux.
+	for _, rule := range []string{".btn {", ".seg-btn {", ".icon-btn {", ".cheat-code {"} {
+		if !strings.Contains(allCSS, rule) {
+			t.Errorf("CSS sans règle %q", rule)
+		}
 	}
-	if strings.Contains(html, "hx-confirm") {
-		t.Errorf("double confirmation htmx indue (dialogue natif déjà posé)")
-	}
-	if !strings.Contains(html, ">Supprimer</button>") {
-		t.Errorf("bouton Supprimer manquant")
+	// Aucune couleur hexadécimale en dur hors tokens.css.
+	if strings.Contains(css, "#") && strings.Contains(css, "color: #") {
+		t.Errorf("components.css contient une couleur hexadécimale en dur")
 	}
 }

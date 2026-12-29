@@ -21,6 +21,24 @@ func IDs(kbs []KB) []string {
 	return ids
 }
 
+// AllTags retourne les tags distincts portés par les KB, triés par ordre
+// alphabétique.
+func AllTags(kbs []KB) []string {
+	seen := map[string]bool{}
+	tags := []string{}
+	for _, k := range kbs {
+		for _, tag := range k.Tags {
+			if seen[tag] {
+				continue
+			}
+			seen[tag] = true
+			tags = append(tags, tag)
+		}
+	}
+	slices.Sort(tags)
+	return tags
+}
+
 // TagStats calcule les tags avec leur nombre de KB, triés par fréquence
 // décroissante puis par nom.
 func TagStats(kbs []KB) []TagStat {

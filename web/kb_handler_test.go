@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"grz/internal/application/usecases"
+	domainjournal "grz/internal/domain/journal"
 	domainkb "grz/internal/domain/kb"
 
 	"maragu.dev/gomponents"
@@ -59,13 +60,13 @@ func (f *fakeRepo) Delete(_ context.Context, id string) error {
 }
 
 func newTestHandler(repo *fakeRepo) *KBHandler {
-	return NewKBHandler(usecases.NewKBService(repo))
+	return NewKBHandler(usecases.NewKBService(repo, newFakeJournalRepo()))
 }
 
 // newTestLocalHandler construit l'adaptateur HTTP de la bibliothèque locale
 // au-dessus du même service KB.
 func newTestLocalHandler(repo *fakeRepo) *KBLocalHandler {
-	return NewKBLocalHandler(usecases.NewKBService(repo))
+	return NewKBLocalHandler(usecases.NewKBService(repo, newFakeJournalRepo()))
 }
 
 func TestKBHandlerCreateSavesKB(t *testing.T) {
@@ -339,8 +340,14 @@ func TestKBHandlerHomeShowsKBCards(t *testing.T) {
 			t.Errorf("Home() n'affiche pas la carte de %s", id)
 		}
 	}
-	if strings.Contains(w.Body.String(), "<form") {
-		t.Errorf("Home() ne doit plus contenir de formulaire")
+	if strings.Contains(w.Body.String(), `action="/kb"`) || strings.Contains(w.Body.String(), `action="/kb/quick"`) {
+		t.Errorf("Home() ne doit pas contenir de formulaire de création")
+	}
+	// La vue split rend le lecteur initial (fragment) : marqueurs attendus.
+	for _, want := range []string{`id="kb-workspace"`, `data-kb-view="split"`, `id="kb-panel"`, `data-kb-open="KB-0001"`} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("Home() sans %q", want)
+		}
 	}
 }
 
@@ -544,11 +551,48 @@ func TestKBHandlerDetailRendersWikiLinksAndBacklinks(t *testing.T) {
 	w = httptest.NewRecorder()
 	h.Detail(w, req)
 	body = w.Body.String()
-	if !strings.Contains(body, "Références liées") {
+	if !strings.Contains(body, "Fiches entrantes") {
 		t.Errorf("Detail(KB-0002) sans section de rétroliens")
 	}
 	if !strings.Contains(body, "erreur source") {
 		t.Errorf("Detail(KB-0002) sans extrait du rétrolien KB-0001")
+	}
+}
+
+// TestKBHandlerDetailAndPanelRenderJournalBacklinks : la fiche et le
+// fragment du tiroir affichent les entrées du journal qui citent la KB.
+func TestKBHandlerDetailAndPanelRenderJournalBacklinks(t *testing.T) {
+	repo := seedRepo(t, "KB-0001")
+	journals := newFakeJournalRepo()
+	seedStructuredDay(t, journals, "2026-11-03",
+		domainjournal.Item{Time: "09:30", Kind: domainjournal.KindResolved, Content: "diagnostic [[KB-0001]] résolu"},
+	)
+	h := NewKBHandler(usecases.NewKBService(repo, journals))
+
+	for _, tc := range []struct {
+		name string
+		fn   func(http.ResponseWriter, *http.Request)
+		url  string
+	}{
+		{"détail", h.Detail, "/kb/detail?id=KB-0001"},
+		{"panneau", h.Panel, "/kb/panel?id=KB-0001"},
+	} {
+		req := httptest.NewRequest("GET", tc.url, nil)
+		w := httptest.NewRecorder()
+		tc.fn(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s status = %d, want 200", tc.name, w.Code)
+		}
+		body := w.Body.String()
+		for _, want := range []string{
+			"Mentions dans le journal",
+			`href="/journal/2026-11-03"`,
+			"diagnostic [[KB-0001]] résolu",
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s sans %q:\n%s", tc.name, want, body)
+			}
+		}
 	}
 }
 
@@ -757,8 +801,8 @@ func TestKBHandlerHomeFiltrePlusieursTags(t *testing.T) {
 	if !strings.Contains(body, "KB-0001") {
 		t.Errorf("Home(multi tags) n'affiche pas KB-0001")
 	}
-	if strings.Contains(body, "KB-0002") || strings.Contains(body, "KB-0003") {
-		t.Errorf("Home(multi tags) affiche une KB hors filtre AND: %s", body)
+	if strings.Contains(body, `data-kb-open="KB-0002"`) || strings.Contains(body, `data-kb-open="KB-0003"`) {
+		t.Errorf("Home(multi tags) liste une KB hors filtre AND")
 	}
 }
 
