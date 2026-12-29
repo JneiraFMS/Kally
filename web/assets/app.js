@@ -1542,16 +1542,27 @@ function initLocalLibrary() {
 		const entry = localEntryByID(id);
 		if (!entry) return;
 		options = options || {};
-		const response = await fetch("/kb/local/render", {
-			method: "POST",
-			headers: { "Content-Type": "application/json; charset=utf-8" },
-			body: JSON.stringify({ notes: entry.parsed.notes || "", resolution: entry.parsed.resolution || "" }),
-		});
-		if (!response.ok) {
-			toast("Affichage local impossible : serveur de rendu indisponible.", "error");
-			return;
+		const notes = entry.parsed.notes || "";
+		const resolution = entry.parsed.resolution || "";
+		let rendered = { notesHTML: "", resolutionHTML: "" };
+		if (notes.trim() || resolution.trim()) {
+			let response;
+			try {
+				response = await fetch("/kb/local/render", {
+					method: "POST",
+					headers: { "Content-Type": "application/json; charset=utf-8" },
+					body: JSON.stringify({ notes: notes, resolution: resolution }),
+				});
+			} catch (error) {
+				toast("Affichage local impossible : serveur de rendu injoignable.", "error");
+				return;
+			}
+			if (!response.ok) {
+				toast("Affichage local impossible : serveur de rendu indisponible (" + response.status + ").", "error");
+				return;
+			}
+			rendered = await response.json();
 		}
-		const rendered = await response.json();
 		const panel = buildLocalPanel(entry, rendered);
 		if (options.mode === "drawer" && window.nodusDrawer) {
 			window.nodusDrawer.openNode(id, panel, options.trigger || document.activeElement, entry.parsed.module || "");

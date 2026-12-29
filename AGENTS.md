@@ -324,7 +324,10 @@ compte utilisateur : l'isolation vient du poste/navigateur, pas du serveur.
   mêmes règles Go que les cartes partagées, aucune réimplémentation client),
   `POST /kb/local/render` (contrat JSON
   `{notes, resolution}` → `{notesHTML, resolutionHTML}` via la pipeline
-  goldmark partagée, IDs partagés fournis par `LocalKnownIDs` ;
+  goldmark partagée, IDs partagés fournis par `LocalKnownIDs` ; des sections
+  vides (fiche sans Notes ni Résolution, ex. seule trace d'Erreur) sont un cas
+  valide : 200 avec fragments vides, jamais une erreur (le client saute même
+  l'appel réseau dans ce cas) ;
   `pages.RenderMarkdownHTML` — l'Erreur n'emprunte jamais ce pipeline :
   trace brute rendue en mono côté client).
 - **Script client** `web/assets/app.js` (`initLocalLibrary`, ancré sur

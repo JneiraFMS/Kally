@@ -216,15 +216,25 @@ func TestKBLocalHandlerRenderResolvesAgainstSharedIDs(t *testing.T) {
 	}
 }
 
-func TestKBLocalHandlerRenderRejectsEmptyBody(t *testing.T) {
+func TestKBLocalHandlerRenderAcceptsEmptySections(t *testing.T) {
 	h := newTestLocalHandler(newFakeRepo())
 	req := httptest.NewRequest("POST", "/kb/local/render", strings.NewReader(`{"notes":"","resolution":""}`))
 	w := httptest.NewRecorder()
 
 	h.Render(w, req)
 
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("Render(contenu vide) status = %d", w.Code)
+	if w.Code != http.StatusOK {
+		t.Fatalf("Render(sections vides) status = %d (body: %s)", w.Code, w.Body.String())
+	}
+	var response struct {
+		NotesHTML      string `json:"notesHTML"`
+		ResolutionHTML string `json:"resolutionHTML"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+		t.Fatalf("Render(sections vides) JSON: %v", err)
+	}
+	if response.NotesHTML != "" || response.ResolutionHTML != "" {
+		t.Errorf("fragments vides attendus, obtenu notes=%q resolution=%q", response.NotesHTML, response.ResolutionHTML)
 	}
 }
 
