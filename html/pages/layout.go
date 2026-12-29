@@ -29,6 +29,8 @@ func activeNavKey(currentPath string) string {
 		return "graph"
 	case currentPath == "/cheatsheet":
 		return "cheat"
+	case currentPath == "/aide":
+		return "help"
 	case currentPath == "/journal" || strings.HasPrefix(currentPath, "/journal/"):
 		return "journal"
 	default:
@@ -45,6 +47,8 @@ func navHrefFor(key string) string {
 		return "/journal"
 	case "cheat":
 		return "/cheatsheet"
+	case "help":
+		return "/aide"
 	default:
 		return "/"
 	}
@@ -117,6 +121,8 @@ func navLabel(key string) string {
 		return "Journal"
 	case "cheat":
 		return "Aide-mémoire SAP"
+	case "help":
+		return "Aide"
 	default:
 		return "Fiches KB"
 	}
@@ -145,6 +151,8 @@ func sidebarNavItem(key, label, href, icon string, countAttr string, active bool
 		iconNode = iconJournal(18)
 	case "cheat":
 		iconNode = iconCheat(18)
+	case "help":
+		iconNode = iconHelp(18)
 	}
 	attrs = append(attrs, iconNode, Span(Class("nav-label-text"), gomponents.Text(label)))
 	if countAttr != "" {
@@ -198,6 +206,7 @@ func sidebar(currentPath string) gomponents.Node {
 				sidebarNavItem("graph", "Graphe", "/kb/graph", "graph", "", active == "graph"),
 				sidebarNavItem("journal", "Journal", "/journal", "journal", "journal", active == "journal"),
 				sidebarNavItem("cheat", "Aide-mémoire SAP", "/cheatsheet", "cheat", "", active == "cheat"),
+				sidebarNavItem("help", "Aide", "/aide", "help", "", active == "help"),
 			),
 			P(Class("nav-section-label"), gomponents.Text("Tags")),
 			Div(ID("sidebar-tags"), Class("sidebar-tags"),

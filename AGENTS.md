@@ -1160,15 +1160,18 @@ les polices, et elles sont self-hosted.
 ```text
 web/assets/tokens.css      # variables Nord, reset, typographie, focus, scrollbar, reduced-motion, @font-face
 web/assets/layout.css      # app shell (sidebar 240px, topbar 56px), tiroir mobile, tiroir KB, modales, palette, toasts
-web/assets/components.css  # boutons, champs, segmentés, vues KB, lecteur, éditeur, journal, graphe, aide-mémoire, .md, Chroma
-web/assets/app.js          # entrée ES module : thème, sidebar mobile, palette ⌘K, toasts, copie, confirmation inline, collage images, FSA local
+web/assets/components.css  # boutons, champs, segmentés, vues KB, lecteur, éditeur, journal, graphe, aide-mémoire, aide, .md, Chroma
+web/assets/app.js          # entrée ES module : thème, sidebar mobile, palette ⌘K, raccourci ?, toasts, copie, confirmation inline, collage images, FSA local
 web/assets/kb.js           # filtres multi-critères, tri, Split/Grille/Tableau, lecteur /kb/panel, tiroir
 web/assets/editor.js       # éditeur unifié Incident/Note, onglets Édition/Aperçu, rendu Markdown serveur
 web/assets/graph.js        # graphe SVG : couches, recherche, pan/zoom, voisinage, inspecteur
 web/assets/journal.js      # composeur (type segmenté, sélecteur multi-KB), filtres d'historique
 web/assets/cheatsheet.js   # aide-mémoire SAP : onglets catégories + recherche instantanée
+web/assets/help/*.webp     # captures embarquées de la page d'aide (WebP, thème sombre, 1200 px de large)
 web/assets/fonts/*.woff2   # Manrope (titres/marque), Plus Jakarta Sans (UI), JetBrains Mono (IDs/erreurs/tabular)
 ```
+
+Captures sources de l'aide (PNG 1440 px non embarqués) : `docs/captures/aide/`.
 
 Routes servies par `main.go` :
 
@@ -1180,6 +1183,13 @@ Routes servies par `main.go` :
 - `GET /cheatsheet` → `KBHandler.ShowCheatSheet` : vue Aide-mémoire SAP
   structurée depuis les notes de la KB `SAP-CHEAT-SHEET` (`html/pages/cheatsheet.go`,
   `ParseCheatSheet` + `PageCheatSheet`). Sans fiche source : état vide explicite.
+- `GET /aide` → `HelpHandler.Page` : page d'aide utilisateur statique et
+  versionnée en Go (`html/pages/help.go`, `PageHelp`) — sommaire ancré
+  (`#help-toc`) et 10 sections illustrées par les captures embarquées.
+- `GET /assets/help/{name}` → `HelpHandler.Asset` : sert les captures WebP
+  embarquées (`web/help_handler.go`, `//go:embed assets/help/*.webp`,
+  `Content-Type: image/webp`, `nosniff`, cache `immutable`). Tout nom absent
+  de l'embed ou tentative de traversée répond 404.
 - `GET /?sans_tag=1` → filtre serveur « Sans tag » (en plus de `?tag=` AND).
 
 ### Tokens Nord (`tokens.css` — source de vérité unique)
@@ -1217,7 +1227,7 @@ Routes servies par `main.go` :
   overlay, `aria-expanded`, fermeture Échap, `inert` hors écran).
 - Sidebar : marque Nodus (SVG `currentColor` + losange accent), déclencheur
   `Rechercher… ⌘K`, navigation (`Fiches KB` compteur, `Graphe`, `Journal`
-  compteur, `Aide-mémoire SAP`, `aria-current="page"`), raccourcis de tags
+  compteur, `Aide-mémoire SAP`, `Aide`, `aria-current="page"`), raccourcis de tags
   (`#sidebar-tags` rempli depuis `/api/sidebar`, compteurs mono tabular),
   `Dossier local` (FSA, `data-local-block`), bascule de thème en pied.
 - Topbar unique sticky `56px` : bouton menu mobile, fil d'Ariane
@@ -1226,7 +1236,8 @@ Routes servies par `main.go` :
   (`/kb/new`) — jamais dupliqué sidebar/en-tête.
 - Tiroir KB global (`#kb-drawer`, `role="dialog"`, `aria-modal`, fermeture
   Échap/overlay/bouton, focus restitué), palette ⌘K (`#command-palette`,
-  `role="dialog"`, pilotage ↑/↓/Entrée/Échap, raccourcis Ctrl/⌘+K et `/`),
+  `role="dialog"`, pilotage ↑/↓/Entrée/Échap, raccourcis Ctrl/⌘+K, `/` et
+  `?` pour ouvrir `/aide` hors champ de saisie),
   région toasts `#grz-toasts` (`role="status"`, `aria-live="polite"`).
 - `html/pages/icons.go` centralise les SVG décoratifs (`aria-hidden`).
 
@@ -1242,7 +1253,9 @@ Routes servies par `main.go` :
     `data-search`, `data-status`, `data-sort-*`) + lecteur `#kb-reader-host`
     pré-rempli côté serveur pour la 1re fiche (fragment `PageKBDetailPanel`).
     `kb.js` recharge `/kb/panel?id=…` au clic sans rechargement et intercepte
-    les wikilinks du lecteur.
+    les wikilinks du lecteur. Les compteurs du contrôle d'état sont calculés
+    une seule fois par identifiant (`data-kb-open`) : chaque fiche existant
+    dans les trois vues (liste, grille, tableau), ils ne sont pas triplés.
   - Grille `#kb-grid` (cartes `.kb-card`, un seul niveau de surface, pied à
     filet, métadonnées texte nu) et Tableau `#kb-table` (en-têtes triables
     `data-sort-column`, lignes 44px, scroll horizontal interne).
@@ -1306,8 +1319,30 @@ Routes servies par `main.go` :
   Jointures & Cas pratiques) ; tableaux `.cheat-table`, codes de la 1re
   colonne copiables (`data-copy-code`), onglets + recherche instantanée
   `cheatsheet.js`.
+- **Aide (`/aide`)** : page statique et versionnée en Go (`html/pages/help.go`
+  + `web/help_handler.go`), jamais pilotée par une KB. Sommaire sticky
+  `#help-toc` (ancres vers les 10 sections : prise en main, fiches, fiche
+  détail, créer/éditer, liens/graphe, journal, recherches, aide-mémoire,
+  bibliothèque locale, raccourcis), article `.help-article` (max 920 px),
+  figures `.help-figure` avec capture WebP `loading="lazy"`,
+  `decoding="async"`, dimensions explicites (`width`/`height` réelles) et
+  `alt`/légende descriptifs. Les captures vivent dans `web/assets/help/*.webp`
+  (Polar Night sombre uniquement, 1200 px de large, WebP q82, ~460 Kio au
+  total), embarquées via `//go:embed` et servies par `/assets/help/{name}`
+  avec `?v=<helpAssetVersion>` (cache immuable) — **toute recapture doit
+  incrémenter `helpAssetVersion` dans `html/pages/help.go`**. Procédure de
+  recapture : lancer un binaire de test dans un dossier scratch avec des
+  données de démonstration anonymisées (jamais `data/kb` réel), captures
+  headless Chrome 1440 px de large en `prefers-color-scheme: dark` (sans
+  annotation ajoutée), PNG sources conservés dans `docs/captures/aide/`,
+  redimensionnement à 1200 px puis WebP q82 dans `web/assets/help/`, mise à
+  jour de `helpShots` (dimensions) et `helpUpdatedLabel`. Les tests
+  (`html/pages/help_test.go`, `web/help_handler_test.go`) vérifient le
+  sommaire, la présence/dimensions/alt de chaque capture, le format WebP,
+  le poids, l'embed et le contrat palette/raccourci `?`. Sans JavaScript ou
+  sur petit écran, le sommaire devient une liste de liens en ligne.
 - **Palette ⌘K** (`app.js`) : commandes statiques (Nouvelle fiche, Note
-  libre, Graphe, Journal, Aide-mémoire, Recherche avancée, vues Split /
+  libre, Graphe, Journal, Aide-mémoire, Aide, Recherche avancée, vues Split /
   Grille / Tableau via `window.nodusSetView`, bascule de thème) + fiches KB
   depuis `/api/sidebar` (ouvrir `/kb/detail?id=…`, ou « Copier la réponse »
   si Résolution non vide). Pilotage clavier complet, focus rendu à la
@@ -1342,7 +1377,8 @@ Routes servies par `main.go` :
   (console sans erreur, Échap opérationnel sur sidebar mobile / tiroir /
   palette, thèmes clair/sombre). Les tests front (`design_system_test.go`,
   `home_test.go`, `kb_detail_test.go`, `kb_form_test.go`, `kb_graph_test.go`,
-  `journal_test.go`, `search_test.go`, `cheatsheet_test.go`,
-  `front_ui_test.go`, `local_kb_test.go`) couvrent les contrats ci-dessus.
+  `journal_test.go`, `search_test.go`, `cheatsheet_test.go`, `help_test.go`,
+  `web/help_handler_test.go`, `front_ui_test.go`, `local_kb_test.go`)
+  couvrent les contrats ci-dessus.
 - **Journal de la migration Nord** : `docs/plan-nord.md` (contexte historique
   de la passe précédente, partiellement superseded par la présente refonte).

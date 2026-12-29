@@ -123,6 +123,15 @@ func iconCheat(size int) gomponents.Node {
 	return svgIcon(size, "M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z", "M4 9h16M9 9v11", "M12 13h5M12 16h3")
 }
 
+// iconHelp : pastille d'aide (point d'interrogation cerclé).
+func iconHelp(size int) gomponents.Node {
+	return svgIcon(size,
+		"M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0",
+		"M9.5 9.2a2.6 2.6 0 1 1 3.7 2.5c-.7.4-1.2 1-1.2 1.8",
+		"M12 16.8h.01",
+	)
+}
+
 func iconTag(size int) gomponents.Node {
 	return svgIcon(size, "M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z", "M7.5 7.5h.01")
 }

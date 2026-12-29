@@ -2231,6 +2231,176 @@
 }
 
 /* --------------------------------------------------------------------------
+   Page d'aide (/aide)
+   -------------------------------------------------------------------------- */
+.help-updated {
+	margin-top: 6px;
+	font-size: 12px;
+	color: var(--muted);
+}
+
+.help-layout {
+	display: grid;
+	grid-template-columns: 220px minmax(0, 1fr);
+	gap: 24px;
+	align-items: start;
+}
+
+.help-toc {
+	position: sticky;
+	top: calc(var(--topbar-h) + 16px);
+	min-width: 0;
+	padding: 14px 12px;
+	background-color: var(--surface);
+	border: 1px solid var(--border-subtle);
+	border-radius: var(--radius-lg);
+}
+
+.help-toc-title {
+	margin-bottom: 8px;
+	padding: 0 8px;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--muted);
+}
+
+.help-toc-list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.help-toc-link {
+	display: flex;
+	align-items: center;
+	min-height: 36px;
+	padding: 4px 8px;
+	border-radius: var(--radius-sm);
+	color: var(--text);
+	font-size: 13px;
+	line-height: 1.35;
+}
+
+.help-toc-link:hover {
+	background-color: var(--hover);
+	color: var(--text-hi);
+	text-decoration: none;
+}
+
+.help-article {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	min-width: 0;
+	max-width: 920px;
+}
+
+.help-section {
+	min-width: 0;
+	padding: 20px 22px;
+	background-color: var(--surface);
+	border: 1px solid var(--border-subtle);
+	border-radius: var(--radius-lg);
+	scroll-margin-top: calc(var(--topbar-h) + 16px);
+}
+
+.help-section:target {
+	border-color: var(--accent);
+}
+
+.help-section > * + * {
+	margin-top: 10px;
+}
+
+.help-section h2 {
+	font-size: 18px;
+}
+
+.help-section p {
+	max-width: 72ch;
+	font-size: 13.5px;
+	line-height: 1.65;
+	color: var(--text);
+}
+
+.help-list {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	margin: 0;
+	padding-left: 20px;
+	max-width: 72ch;
+	font-size: 13.5px;
+	line-height: 1.6;
+	color: var(--text);
+}
+
+.help-note {
+	max-width: 72ch;
+	padding: 10px 12px;
+	background-color: var(--surface-alt);
+	border-left: 3px solid var(--accent);
+	border-radius: var(--radius-sm);
+	font-size: 13px;
+	line-height: 1.55;
+	color: var(--text);
+}
+
+.help-keys {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: 8px 16px;
+	align-items: baseline;
+	margin: 0;
+	max-width: 72ch;
+	font-size: 13.5px;
+	line-height: 1.55;
+}
+
+.help-keys dt {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.help-keys dd {
+	margin: 0;
+	color: var(--text);
+}
+
+.help-figure {
+	margin: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+}
+
+.help-section > .help-figure {
+	margin-top: 14px;
+}
+
+.help-shot {
+	display: block;
+	width: 100%;
+	height: auto;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background-color: var(--surface-alt);
+}
+
+.help-caption {
+	font-size: 12px;
+	line-height: 1.5;
+	color: var(--muted);
+}
+
+/* --------------------------------------------------------------------------
    Rendu Markdown (.md) & coloration Chroma
    -------------------------------------------------------------------------- */
 .md {
@@ -2542,6 +2712,27 @@
 	.journal-top {
 		grid-template-columns: minmax(0, 1fr);
 	}
+
+	.help-layout {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 16px;
+	}
+
+	.help-toc {
+		position: static;
+	}
+
+	.help-toc-list {
+		flex-direction: row;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+
+	.help-toc-link {
+		min-height: 40px;
+		padding: 4px 10px;
+		border: 1px solid var(--border-subtle);
+	}
 }
 
 @media (max-width: 767px) {
@@ -2588,6 +2779,19 @@
 
 	.cheat-section {
 		padding: 12px;
+	}
+
+	.help-section {
+		padding: 16px 14px;
+	}
+
+	.help-keys {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 2px;
+	}
+
+	.help-keys dd {
+		margin-bottom: 8px;
 	}
 }
 

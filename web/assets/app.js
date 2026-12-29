@@ -709,6 +709,7 @@ function initPalette() {
 			{ type: "Navigation", label: "Ouvrir le graphe", keywords: "graphe graph network", run: function () { window.location.href = "/kb/graph"; } },
 			{ type: "Navigation", label: "Ouvrir le journal", keywords: "journal daily logseq", run: function () { window.location.href = "/journal"; } },
 			{ type: "Navigation", label: "Ouvrir l'aide-mémoire SAP", keywords: "aide memoire cheatsheet sap transactions tables", run: function () { window.location.href = "/cheatsheet"; } },
+			{ type: "Navigation", label: "Ouvrir l'aide", keywords: "aide help guide documentation raccourcis tutoriel", run: function () { window.location.href = "/aide"; } },
 			{ type: "Navigation", label: "Recherche avancée dans les KB", keywords: "recherche search plein texte", run: function () { window.location.href = "/kb/search"; } },
 			{ type: "Vue", label: "Vue Côte à côte", keywords: "vue split lecteur", run: function () { setView("split"); } },
 			{ type: "Vue", label: "Vue Grille", keywords: "vue grille cartes", run: function () { setView("grid"); } },
@@ -903,6 +904,11 @@ function initPalette() {
 		if (event.key === "/" && backdrop.hidden !== false && !isEditable(document.activeElement) && !event.ctrlKey && !event.metaKey && !event.altKey) {
 			event.preventDefault();
 			open();
+			return;
+		}
+		if (event.key === "?" && backdrop.hidden !== false && !isEditable(document.activeElement) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+			event.preventDefault();
+			window.location.href = "/aide";
 		}
 	});
 
