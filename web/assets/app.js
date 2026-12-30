@@ -709,6 +709,7 @@ function initPalette() {
 			{ type: "Navigation", label: "Ouvrir le graphe", keywords: "graphe graph network", run: function () { window.location.href = "/kb/graph"; } },
 			{ type: "Navigation", label: "Ouvrir le journal", keywords: "journal daily logseq", run: function () { window.location.href = "/journal"; } },
 			{ type: "Navigation", label: "Ouvrir l'aide-mémoire SAP", keywords: "aide memoire cheatsheet sap transactions tables", run: function () { window.location.href = "/cheatsheet"; } },
+			{ type: "Navigation", label: "Ouvrir l'aide", keywords: "aide help guide documentation raccourcis tutoriel", run: function () { window.location.href = "/aide"; } },
 			{ type: "Navigation", label: "Recherche avancée dans les KB", keywords: "recherche search plein texte", run: function () { window.location.href = "/kb/search"; } },
 			{ type: "Vue", label: "Vue Côte à côte", keywords: "vue split lecteur", run: function () { setView("split"); } },
 			{ type: "Vue", label: "Vue Grille", keywords: "vue grille cartes", run: function () { setView("grid"); } },
@@ -903,6 +904,11 @@ function initPalette() {
 		if (event.key === "/" && backdrop.hidden !== false && !isEditable(document.activeElement) && !event.ctrlKey && !event.metaKey && !event.altKey) {
 			event.preventDefault();
 			open();
+			return;
+		}
+		if (event.key === "?" && backdrop.hidden !== false && !isEditable(document.activeElement) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+			event.preventDefault();
+			window.location.href = "/aide";
 		}
 	});
 
@@ -913,10 +919,70 @@ function initPalette() {
 /* --------------------------------------------------------------------------
    Barre latérale : compteurs, raccourcis de tags
    -------------------------------------------------------------------------- */
+const SIDEBAR_TOP_TAGS = 8;
+
+/* collapsedSidebarTags garde les tags les plus fréquents (déjà triés par
+   l'API) et place en tête un tag actif hors du top pour que le filtre
+   reste visible sans défilement. */
+function collapsedSidebarTags(tags, activeTags) {
+	const top = tags.slice(0, SIDEBAR_TOP_TAGS);
+	const topNames = new Set(top.map(function (tag) { return tag.name; }));
+	const activeExtras = tags.filter(function (tag) {
+		return activeTags.includes(tag.name) && !topNames.has(tag.name);
+	});
+	return activeExtras.concat(top);
+}
+
+function sidebarTagLink(tag, activeTags) {
+	const link = el("a", "tag-shortcut");
+	link.href = "/?tag=" + encodeURIComponent(tag.name);
+	link.title = tag.name;
+	if (activeTags.includes(tag.name)) {
+		link.setAttribute("aria-current", "page");
+	}
+	link.appendChild(el("span", "tag-shortcut-name", tag.name));
+	link.appendChild(el("span", "nav-count tabular", String(tag.count)));
+	return link;
+}
+
 function initSidebarData() {
 	const tagsHost = qs("[data-sidebar-tags]");
 	const navKB = qs('[data-nav-count="kb"]');
 	const navJournal = qs('[data-nav-count="journal"]');
+	let tagsExpanded = false;
+
+	function renderTags(payload, activeTags, untaggedActive, focusToggle) {
+		tagsHost.replaceChildren();
+		const allTags = payload.tags || [];
+		const list = el("div", "sidebar-tags-list");
+		list.id = "sidebar-tags-list";
+		const visible = tagsExpanded ? allTags : collapsedSidebarTags(allTags, activeTags);
+		visible.forEach(function (tag) {
+			list.appendChild(sidebarTagLink(tag, activeTags));
+		});
+		if (payload.untaggedCount > 0) {
+			const link = el("a", "tag-shortcut");
+			link.href = "/?sans_tag=1";
+			if (untaggedActive) link.setAttribute("aria-current", "page");
+			link.appendChild(el("span", "tag-shortcut-name", "Sans tag"));
+			link.appendChild(el("span", "nav-count tabular", String(payload.untaggedCount)));
+			list.appendChild(link);
+		}
+		tagsHost.appendChild(list);
+		if (allTags.length > SIDEBAR_TOP_TAGS) {
+			const toggle = el("button", "tag-more", tagsExpanded ? "Réduire les tags" : "Tous les tags (" + allTags.length + ")");
+			toggle.type = "button";
+			toggle.dataset.tagMore = "1";
+			toggle.setAttribute("aria-expanded", tagsExpanded ? "true" : "false");
+			toggle.setAttribute("aria-controls", "sidebar-tags-list");
+			toggle.addEventListener("click", function () {
+				tagsExpanded = !tagsExpanded;
+				renderTags(payload, activeTags, untaggedActive, true);
+			});
+			tagsHost.appendChild(toggle);
+			if (focusToggle) toggle.focus();
+		}
+	}
 
 	function update(payload) {
 		if (!payload) return;
@@ -929,25 +995,7 @@ function initSidebarData() {
 		const params = new URLSearchParams(window.location.search);
 		const activeTags = params.getAll("tag");
 		const untaggedActive = params.get("sans_tag") === "1";
-		tagsHost.replaceChildren();
-		(payload.tags || []).forEach(function (tag) {
-			const link = el("a", "tag-shortcut");
-			link.href = "/?tag=" + encodeURIComponent(tag.name);
-			if (activeTags.length === 1 && activeTags[0] === tag.name) {
-				link.setAttribute("aria-current", "page");
-			}
-			link.appendChild(el("span", "tag-shortcut-name", tag.name));
-			link.appendChild(el("span", "nav-count tabular", String(tag.count)));
-			tagsHost.appendChild(link);
-		});
-		if (payload.untaggedCount > 0) {
-			const link = el("a", "tag-shortcut");
-			link.href = "/?sans_tag=1";
-			if (untaggedActive) link.setAttribute("aria-current", "page");
-			link.appendChild(el("span", "tag-shortcut-name", "Sans tag"));
-			link.appendChild(el("span", "nav-count tabular", String(payload.untaggedCount)));
-			tagsHost.appendChild(link);
-		}
+		renderTags(payload, activeTags, untaggedActive, false);
 	}
 
 	if (window.nodusSidebarData) {
@@ -1536,16 +1584,27 @@ function initLocalLibrary() {
 		const entry = localEntryByID(id);
 		if (!entry) return;
 		options = options || {};
-		const response = await fetch("/kb/local/render", {
-			method: "POST",
-			headers: { "Content-Type": "application/json; charset=utf-8" },
-			body: JSON.stringify({ notes: entry.parsed.notes || "", resolution: entry.parsed.resolution || "" }),
-		});
-		if (!response.ok) {
-			toast("Affichage local impossible : serveur de rendu indisponible.", "error");
-			return;
+		const notes = entry.parsed.notes || "";
+		const resolution = entry.parsed.resolution || "";
+		let rendered = { notesHTML: "", resolutionHTML: "" };
+		if (notes.trim() || resolution.trim()) {
+			let response;
+			try {
+				response = await fetch("/kb/local/render", {
+					method: "POST",
+					headers: { "Content-Type": "application/json; charset=utf-8" },
+					body: JSON.stringify({ notes: notes, resolution: resolution }),
+				});
+			} catch (error) {
+				toast("Affichage local impossible : serveur de rendu injoignable.", "error");
+				return;
+			}
+			if (!response.ok) {
+				toast("Affichage local impossible : serveur de rendu indisponible (" + response.status + ").", "error");
+				return;
+			}
+			rendered = await response.json();
 		}
-		const rendered = await response.json();
 		const panel = buildLocalPanel(entry, rendered);
 		if (options.mode === "drawer" && window.nodusDrawer) {
 			window.nodusDrawer.openNode(id, panel, options.trigger || document.activeElement, entry.parsed.module || "");

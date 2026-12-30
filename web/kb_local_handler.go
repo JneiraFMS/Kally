@@ -139,8 +139,11 @@ func (h *KBLocalHandler) Render(w http.ResponseWriter, r *http.Request) {
 		writePlainStatus(w, http.StatusBadRequest, "Requête invalide")
 		return
 	}
+	// Une fiche locale sans Notes ni Résolution (par exemple seule la trace
+	// d'erreur est renseignée) est un cas valide : la fiche reste adaptative,
+	// avec des fragments vides — jamais une erreur de rendu.
 	if strings.TrimSpace(req.Notes) == "" && strings.TrimSpace(req.Resolution) == "" {
-		writePlainStatus(w, http.StatusBadRequest, "Contenu vide")
+		writeLocalRender(w, localRenderResponse{})
 		return
 	}
 	known, err := h.app.LocalKnownIDs(r.Context())
@@ -149,14 +152,19 @@ func (h *KBLocalHandler) Render(w http.ResponseWriter, r *http.Request) {
 		writePlainStatus(w, http.StatusInternalServerError, "Rendu impossible")
 		return
 	}
+	writeLocalRender(w, localRenderResponse{
+		NotesHTML:      pages.RenderMarkdownHTML(req.Notes, known),
+		ResolutionHTML: pages.RenderMarkdownHTML(req.Resolution, known),
+	})
+}
+
+// writeLocalRender encode la réponse JSON de /kb/local/render.
+func writeLocalRender(w http.ResponseWriter, response localRenderResponse) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(localRenderResponse{
-		NotesHTML:      pages.RenderMarkdownHTML(req.Notes, known),
-		ResolutionHTML: pages.RenderMarkdownHTML(req.Resolution, known),
-	}); err != nil {
+	if err := enc.Encode(response); err != nil {
 		log.Printf("encode local render: %v", err)
 	}
 }

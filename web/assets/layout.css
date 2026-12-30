@@ -232,15 +232,30 @@
 .sidebar-tags {
 	display: flex;
 	flex-direction: column;
+	gap: 4px;
+	flex: 1 1 auto;
+	min-height: 132px;
+	min-width: 0;
+}
+
+.sidebar-tags-list {
+	display: flex;
+	flex-direction: column;
 	gap: 1px;
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
 }
 
 .tag-shortcut {
 	display: flex;
+	flex: 0 0 auto;
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
 	min-height: 36px;
+	min-width: 0;
 	padding: 0 10px;
 	border-radius: var(--radius-md);
 	color: var(--text);
@@ -261,8 +276,41 @@
 	color: var(--text-hi);
 }
 
+.tag-shortcut-name {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .tag-shortcut .nav-count {
+	flex-shrink: 0;
 	font-size: 11px;
+}
+
+.tag-more {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	min-height: 40px;
+	width: 100%;
+	padding: 0 10px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--accent-text);
+	font-family: var(--font-sans);
+	font-size: 12px;
+	font-weight: 600;
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 140ms var(--ease-settle), color 140ms var(--ease-settle);
+}
+
+.tag-more:hover {
+	background-color: var(--hover);
+	color: var(--text-hi);
 }
 
 .sidebar-foot {
