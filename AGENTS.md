@@ -110,6 +110,8 @@ internal/application/usecases                # KBService, JournalService and Med
 internal/application/dto                     # application input/output models
 internal/application/ports/{inbound,outbound} # application contracts
 internal/adapters/outbound/persistence       # Markdown + media file repositories
+internal/adapters/inbound/mcp                # inbound MCP adapter (stdio tools over inbound.KBApplication)
+cmd/grz-mcp                                  # MCP stdio binary (composition root, -kb-dir flag)
 web                                          # inbound HTTP adapters (kb_handler, journal_handler, media_handler, kb_local_handler)
 html/pages                                   # HTML presentation adapter (pages gomponents ; scripts JS dans web/assets/)
 main.go                                      # dependency composition root
@@ -150,6 +152,62 @@ le pré-filtre client complémentaire (lien « Recherche avancée »).
 Persistence formats and filesystem access belong in adapters; domain packages
 must not serialize entities or calculate presentation-specific layout. HTTP
 handlers depend on the inbound application port, never directly on a repository.
+
+### Serveur MCP (`cmd/grz-mcp`, transport stdio)
+
+Un agent IA peut rechercher, lire, créer et mettre à jour des KB via un
+serveur MCP local (SDK officiel `github.com/modelcontextprotocol/go-sdk`,
+transport stdio, aucun port réseau ni authentification).
+
+- `internal/adapters/inbound/mcp/server.go` : adaptateur entrant sans logique
+  métier ni persistance, qui n'appelle que `inbound.KBApplication`
+  (`KBService`). Outils exposés : `kb_search` (query + tag), `kb_get`
+  (fiche + related/backlinks/neighbors/duplicates/journalBacklinks),
+  `kb_list` (filtre tags), `kb_create`, `kb_update`. **`kb_delete` n'est
+  volontairement pas exposé** (action irréversible confiée à un agent).
+  Annotations MCP : lecture `readOnlyHint` ; `kb_create` non destructif ;
+  `kb_update` destructif et idempotent.
+- `kb_create` : si `id` est omis, génère `KB` + 7 chiffres aléatoires
+  (`crypto/rand`) sans collision avec les KB existantes ; sinon l'ID fourni
+  est validé par le domaine (`[A-Za-z0-9_-]+`) et refusé s'il existe déjà
+  (message orientant vers `kb_get`/`kb_update`). Retourne les doublons de
+  symptôme (`kb.Duplicates`).
+- `kb_update` : mise à jour **partielle** — récupère la fiche via `Get`,
+  n'écrase que les champs fournis (pointeurs `*string`, `*[]string` dans le
+  schéma d'entrée) ; une chaîne vide ou un tableau vide efface explicitement
+  le champ. Les tags/T-codes sont re-normalisés par le domaine.
+- `cmd/grz-mcp/main.go` : composition root dédiée
+  (`MDRepository` + `MDJournalRepository` + `KBService`), flag `-kb-dir`
+  (défaut `data/kb`) ; stdout réservé au flux JSON-RPC, logs sur stderr.
+  Configuration opencode V2 (les serveurs vivent sous `mcp.servers`, pas
+  directement sous `mcp` ; le SDK négocie 2026-07-28 ou le handshake legacy) :
+
+  ```jsonc
+  {
+    "$schema": "https://opencode.ai/config.json",
+    "mcp": {
+      "servers": {
+        "grz": {
+          "type": "local",
+          "command": ["go", "run", "./cmd/grz-mcp", "-kb-dir", "data/kb"],
+          "cwd": "."
+        }
+      }
+    }
+  }
+  ```
+
+  Depuis un autre dossier, préférer le binaire compilé
+  (`go build -o bin/grz-mcp.exe ./cmd/grz-mcp`) avec des chemins absolus
+  pour l'exécutable et `-kb-dir`. Claude Desktop utilise `mcpServers` avec
+  `command` (chaîne) + `args` séparés.
+
+- Tests : `internal/adapters/inbound/mcp/server_test.go` (client MCP en
+  mémoire sur transports `NewInMemoryTransports`, dépôts réels sur
+  `t.TempDir()` : création/persistance .md, ID auto + collision, doublons,
+  liens/rétroliens, recherche/liste, update partiel et effacement, erreurs
+  d'outil) et `cmd/grz-mcp/main_test.go` (client MCP sur pipes I/O, création
+  puis fichier `.md` écrit). Limite v1 : pas d'outils journal ni suppression.
 
 ### Format des fichiers KB et contenu utilisateur
 
@@ -212,13 +270,19 @@ d'alias). `Erreur` reste une trace brute, jamais liée.
 ### Drawer latéral + métadonnées dérivées (présentation console)
 
 L'accueil suit le canon « console » (Linear/Raycast docs) : métadonnées en
-texte nu (`KB… · SAP MM · 2026-11-04`, zéro pilule), fiche adaptative,
+texte nu (`KB… · Achats · 2026-11-04`, zéro pilule), fiche adaptative,
 vue tableau dense optionnelle et un **drawer slide-over** pour le détail.
 
 - **Métadonnées dérivées** (`html/pages/meta.go` + tests) : `Modified`
   (`kb.KB`, alimenté par `os.Stat` dans `md_repository.go` — rien n'est
-  sérialisé dans le .md, zéro ⇔ date masquée) ; `moduleSAP(tags)` (tag
-  court alphabétique 2-4 lettres → « SAP MM », tag « sap »/projet ignoré) ;
+  sérialisé dans le .md, zéro ⇔ date masquée) ; `moduleSAP(tags)` (repli
+  quand le champ Module est vide : tag court alphabétique 2-4 lettres rendu
+  en majuscules sans préfixe, ex. « MM », tag « sap »/projet ignoré) ;
+  `displayTCodes(k)` filtre les T-codes dont le tag existe déjà (même code
+  insensible à la casse, ex. tag `mm01` + T-code `MM01`) et les affiche sans
+  préfixe `/n` (libellé `MM01` ; copier copie `MM01`) ; `BuildGraph` applique
+  la même règle par fiche (pas de nœud/arête T-code si le tag homonyme
+  existe sur la KB) ;
   `extractTCodes(text)` délègue à `kb.ExtractTCodes` (`internal/domain/kb/tcodes.go`,
   RE2 sans lookahead → frontières vérifiées par `tCodeAtBoundary`, tolère
   le préfixe `/n`, déduplique, borne à 3) ; `kBTcodes(k)` délègue à
@@ -324,7 +388,10 @@ compte utilisateur : l'isolation vient du poste/navigateur, pas du serveur.
   mêmes règles Go que les cartes partagées, aucune réimplémentation client),
   `POST /kb/local/render` (contrat JSON
   `{notes, resolution}` → `{notesHTML, resolutionHTML}` via la pipeline
-  goldmark partagée, IDs partagés fournis par `LocalKnownIDs` ;
+  goldmark partagée, IDs partagés fournis par `LocalKnownIDs` ; des sections
+  vides (fiche sans Notes ni Résolution, ex. seule trace d'Erreur) sont un cas
+  valide : 200 avec fragments vides, jamais une erreur (le client saute même
+  l'appel réseau dans ce cas) ;
   `pages.RenderMarkdownHTML` — l'Erreur n'emprunte jamais ce pipeline :
   trace brute rendue en mono côté client).
 - **Script client** `web/assets/app.js` (`initLocalLibrary`, ancré sur
@@ -1160,15 +1227,18 @@ les polices, et elles sont self-hosted.
 ```text
 web/assets/tokens.css      # variables Nord, reset, typographie, focus, scrollbar, reduced-motion, @font-face
 web/assets/layout.css      # app shell (sidebar 240px, topbar 56px), tiroir mobile, tiroir KB, modales, palette, toasts
-web/assets/components.css  # boutons, champs, segmentés, vues KB, lecteur, éditeur, journal, graphe, aide-mémoire, .md, Chroma
-web/assets/app.js          # entrée ES module : thème, sidebar mobile, palette ⌘K, toasts, copie, confirmation inline, collage images, FSA local
+web/assets/components.css  # boutons, champs, segmentés, vues KB, lecteur, éditeur, journal, graphe, aide-mémoire, aide, .md, Chroma
+web/assets/app.js          # entrée ES module : thème, sidebar mobile, palette ⌘K, raccourci ?, toasts, copie, confirmation inline, collage images, FSA local
 web/assets/kb.js           # filtres multi-critères, tri, Split/Grille/Tableau, lecteur /kb/panel, tiroir
 web/assets/editor.js       # éditeur unifié Incident/Note, onglets Édition/Aperçu, rendu Markdown serveur
 web/assets/graph.js        # graphe SVG : couches, recherche, pan/zoom, voisinage, inspecteur
 web/assets/journal.js      # composeur (type segmenté, sélecteur multi-KB), filtres d'historique
 web/assets/cheatsheet.js   # aide-mémoire SAP : onglets catégories + recherche instantanée
+web/assets/help/*.webp     # captures embarquées de la page d'aide (WebP, thème sombre, 1200 px de large)
 web/assets/fonts/*.woff2   # Manrope (titres/marque), Plus Jakarta Sans (UI), JetBrains Mono (IDs/erreurs/tabular)
 ```
+
+Captures sources de l'aide (PNG 1440 px non embarqués) : `docs/captures/aide/`.
 
 Routes servies par `main.go` :
 
@@ -1180,6 +1250,13 @@ Routes servies par `main.go` :
 - `GET /cheatsheet` → `KBHandler.ShowCheatSheet` : vue Aide-mémoire SAP
   structurée depuis les notes de la KB `SAP-CHEAT-SHEET` (`html/pages/cheatsheet.go`,
   `ParseCheatSheet` + `PageCheatSheet`). Sans fiche source : état vide explicite.
+- `GET /aide` → `HelpHandler.Page` : page d'aide utilisateur statique et
+  versionnée en Go (`html/pages/help.go`, `PageHelp`) — sommaire ancré
+  (`#help-toc`) et 10 sections illustrées par les captures embarquées.
+- `GET /assets/help/{name}` → `HelpHandler.Asset` : sert les captures WebP
+  embarquées (`web/help_handler.go`, `//go:embed assets/help/*.webp`,
+  `Content-Type: image/webp`, `nosniff`, cache `immutable`). Tout nom absent
+  de l'embed ou tentative de traversée répond 404.
 - `GET /?sans_tag=1` → filtre serveur « Sans tag » (en plus de `?tag=` AND).
 
 ### Tokens Nord (`tokens.css` — source de vérité unique)
@@ -1217,16 +1294,24 @@ Routes servies par `main.go` :
   overlay, `aria-expanded`, fermeture Échap, `inert` hors écran).
 - Sidebar : marque Nodus (SVG `currentColor` + losange accent), déclencheur
   `Rechercher… ⌘K`, navigation (`Fiches KB` compteur, `Graphe`, `Journal`
-  compteur, `Aide-mémoire SAP`, `aria-current="page"`), raccourcis de tags
-  (`#sidebar-tags` rempli depuis `/api/sidebar`, compteurs mono tabular),
-  `Dossier local` (FSA, `data-local-block`), bascule de thème en pied.
+  compteur, `Aide-mémoire SAP`, `Aide`, `aria-current="page"`), raccourcis de tags
+  (`#sidebar-tags` rempli depuis `/api/sidebar`, compteurs mono tabular) :
+  plafonnés aux 8 tags les plus fréquents (`SIDEBAR_TOP_TAGS`) + tag actif
+  éventuel, bouton « Tous les tags (N) » / « Réduire les tags »
+  (`aria-expanded`, `aria-controls`) pour dévoiler la liste complète dans
+  `.sidebar-tags-list` qui défile en interne (`min-height` borné) afin de
+  garder la navigation et le pied de sidebar visibles ; noms longs tronqués
+  par ellipsis (`.tag-shortcut-name`, `title` au survol), filtre multi-tags
+  actif reconnu (`activeTags.includes`) ; `Dossier local` (FSA,
+  `data-local-block`), bascule de thème en pied.
 - Topbar unique sticky `56px` : bouton menu mobile, fil d'Ariane
   `Nodus / <Vue> / <Sous-écran éventuel> / <Tag éventuel>`, icônes
   recherche/thème sur mobile, **un seul** CTA primaire `+ Nouvelle fiche`
   (`/kb/new`) — jamais dupliqué sidebar/en-tête.
 - Tiroir KB global (`#kb-drawer`, `role="dialog"`, `aria-modal`, fermeture
   Échap/overlay/bouton, focus restitué), palette ⌘K (`#command-palette`,
-  `role="dialog"`, pilotage ↑/↓/Entrée/Échap, raccourcis Ctrl/⌘+K et `/`),
+  `role="dialog"`, pilotage ↑/↓/Entrée/Échap, raccourcis Ctrl/⌘+K, `/` et
+  `?` pour ouvrir `/aide` hors champ de saisie),
   région toasts `#grz-toasts` (`role="status"`, `aria-live="polite"`).
 - `html/pages/icons.go` centralise les SVG décoratifs (`aria-hidden`).
 
@@ -1242,7 +1327,9 @@ Routes servies par `main.go` :
     `data-search`, `data-status`, `data-sort-*`) + lecteur `#kb-reader-host`
     pré-rempli côté serveur pour la 1re fiche (fragment `PageKBDetailPanel`).
     `kb.js` recharge `/kb/panel?id=…` au clic sans rechargement et intercepte
-    les wikilinks du lecteur.
+    les wikilinks du lecteur. Les compteurs du contrôle d'état sont calculés
+    une seule fois par identifiant (`data-kb-open`) : chaque fiche existant
+    dans les trois vues (liste, grille, tableau), ils ne sont pas triplés.
   - Grille `#kb-grid` (cartes `.kb-card`, un seul niveau de surface, pied à
     filet, métadonnées texte nu) et Tableau `#kb-table` (en-têtes triables
     `data-sort-column`, lignes 44px, scroll horizontal interne).
@@ -1280,9 +1367,16 @@ Routes servies par `main.go` :
 - **Métadonnées optionnelles KB** : `KB.Titre`, `KB.Module`, `KB.TCodes`,
   `KB.Link` (zero ⇔ absents). `kbfile` les écrit en front matter seulement
   si renseignées (`titre:`, `module:`, `tcodes:`, `link:`) — une fiche
-  historique garde exactement `tags: [...]`. `NormalizeModule`,
-  `NormalizeTCodes`, `KBTCodes` (explicites + extraits, bornés à 3) vivent
-  dans `internal/domain/kb`.
+  historique garde exactement `tags: [...]`. `Module` est un **texte libre**
+  (code SAP court, domaine ou libellé : `MM`, `Achats`,
+  `Materials Management`…) : `NormalizeModule` ne fait que réduire les
+  espaces, ne rejette rien et n'ajoute aucun préfixe ; l'affichage rend le
+  texte tel quel (`moduleKB`), avec repli sur `moduleSAP(tags)` seulement si
+  le champ est vide. Le formulaire d'édition ne préremplit jamais le champ
+  depuis les tags ; côté bibliothèque locale, `/kb/local/parse` expose
+  `module` (texte stocké, pour l'édition) séparément de `moduleLabel`
+  (libellé affiché). `NormalizeModule`, `NormalizeTCodes`, `KBTCodes`
+  (explicites + extraits, bornés à 3) vivent dans `internal/domain/kb`.
 - **Graphe (`/kb/graph`)** : SVG inline rendu serveur (`graphEdges` /
   `graphNodes`, classes `.kg-*` stylées dans `components.css`) + `graph.js` :
   couches `Tags` / `T-codes` / `Liens [[…]]`, recherche de nœud
@@ -1306,8 +1400,30 @@ Routes servies par `main.go` :
   Jointures & Cas pratiques) ; tableaux `.cheat-table`, codes de la 1re
   colonne copiables (`data-copy-code`), onglets + recherche instantanée
   `cheatsheet.js`.
+- **Aide (`/aide`)** : page statique et versionnée en Go (`html/pages/help.go`
+  + `web/help_handler.go`), jamais pilotée par une KB. Sommaire sticky
+  `#help-toc` (ancres vers les 10 sections : prise en main, fiches, fiche
+  détail, créer/éditer, liens/graphe, journal, recherches, aide-mémoire,
+  bibliothèque locale, raccourcis), article `.help-article` (max 920 px),
+  figures `.help-figure` avec capture WebP `loading="lazy"`,
+  `decoding="async"`, dimensions explicites (`width`/`height` réelles) et
+  `alt`/légende descriptifs. Les captures vivent dans `web/assets/help/*.webp`
+  (Polar Night sombre uniquement, 1200 px de large, WebP q82, ~460 Kio au
+  total), embarquées via `//go:embed` et servies par `/assets/help/{name}`
+  avec `?v=<helpAssetVersion>` (cache immuable) — **toute recapture doit
+  incrémenter `helpAssetVersion` dans `html/pages/help.go`**. Procédure de
+  recapture : lancer un binaire de test dans un dossier scratch avec des
+  données de démonstration anonymisées (jamais `data/kb` réel), captures
+  headless Chrome 1440 px de large en `prefers-color-scheme: dark` (sans
+  annotation ajoutée), PNG sources conservés dans `docs/captures/aide/`,
+  redimensionnement à 1200 px puis WebP q82 dans `web/assets/help/`, mise à
+  jour de `helpShots` (dimensions) et `helpUpdatedLabel`. Les tests
+  (`html/pages/help_test.go`, `web/help_handler_test.go`) vérifient le
+  sommaire, la présence/dimensions/alt de chaque capture, le format WebP,
+  le poids, l'embed et le contrat palette/raccourci `?`. Sans JavaScript ou
+  sur petit écran, le sommaire devient une liste de liens en ligne.
 - **Palette ⌘K** (`app.js`) : commandes statiques (Nouvelle fiche, Note
-  libre, Graphe, Journal, Aide-mémoire, Recherche avancée, vues Split /
+  libre, Graphe, Journal, Aide-mémoire, Aide, Recherche avancée, vues Split /
   Grille / Tableau via `window.nodusSetView`, bascule de thème) + fiches KB
   depuis `/api/sidebar` (ouvrir `/kb/detail?id=…`, ou « Copier la réponse »
   si Résolution non vide). Pilotage clavier complet, focus rendu à la
@@ -1342,7 +1458,8 @@ Routes servies par `main.go` :
   (console sans erreur, Échap opérationnel sur sidebar mobile / tiroir /
   palette, thèmes clair/sombre). Les tests front (`design_system_test.go`,
   `home_test.go`, `kb_detail_test.go`, `kb_form_test.go`, `kb_graph_test.go`,
-  `journal_test.go`, `search_test.go`, `cheatsheet_test.go`,
-  `front_ui_test.go`, `local_kb_test.go`) couvrent les contrats ci-dessus.
+  `journal_test.go`, `search_test.go`, `cheatsheet_test.go`, `help_test.go`,
+  `web/help_handler_test.go`, `front_ui_test.go`, `local_kb_test.go`)
+  couvrent les contrats ci-dessus.
 - **Journal de la migration Nord** : `docs/plan-nord.md` (contexte historique
   de la passe précédente, partiellement superseded par la présente refonte).

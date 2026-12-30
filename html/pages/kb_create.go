@@ -45,7 +45,7 @@ func kbEditorFieldsFor(valeurs map[string]string, edit bool, mode string) []kbEd
 	}
 	return []kbEditorField{
 		{Champ: idChamp, Scope: "both"},
-		{Champ: elements.ChampFormulaire{Nom: "module", Type: "text", Label: "Module", Valeur: get("module"), Mono: true, Placeholder: "ex. MM"}, Scope: "both"},
+		{Champ: elements.ChampFormulaire{Nom: "module", Type: "text", Label: "Module", Valeur: get("module"), Placeholder: "ex. Achats, Materials Management, MM"}, Scope: "both"},
 		{Champ: elements.ChampFormulaire{Nom: "tcodes", Type: "text", Label: "T-codes (séparés par virgule)", Valeur: get("tcodes"), Mono: true, Placeholder: "ex. ME21N, ME22N"}, Scope: "both"},
 		{Champ: elements.ChampFormulaire{Nom: "erreur", Type: "textarea", Label: "Message d'erreur (trace brute)", Valeur: get("erreur"), Mono: true, Rows: 4, Placeholder: "Message d'erreur ou symptôme observé"}, Scope: "incident"},
 		{Champ: elements.ChampFormulaire{Nom: "titre", Type: "text", Label: "Titre", Valeur: get("titre"), Placeholder: "Titre de la note libre"}, Scope: "note"},

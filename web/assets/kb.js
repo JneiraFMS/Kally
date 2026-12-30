@@ -105,8 +105,15 @@ export function initKB() {
 		const textMatching = all.filter(function (node) {
 			return matchesText(node, tokens);
 		});
-		const counts = { all: textMatching.length, complete: 0, incomplete: 0 };
+		// Chaque fiche existe dans les trois vues (liste, grille, tableau) :
+		// les compteurs se calculent une seule fois par identifiant.
+		const counts = { all: 0, complete: 0, incomplete: 0 };
+		const counted = {};
 		textMatching.forEach(function (node) {
+			const id = node.getAttribute("data-kb-open") || "";
+			if (id && counted[id]) return;
+			if (id) counted[id] = true;
+			counts.all++;
 			if (node.getAttribute("data-status") === "complete") counts.complete++;
 			else counts.incomplete++;
 		});

@@ -135,7 +135,7 @@ func TestKBCreatePersistsAutoIDAndNormalizesFields(t *testing.T) {
 		"resolution": "Contrôler le diviseur",
 		"tags":       []string{"SAP", "mm"},
 		"titre":      "Division par zéro",
-		"module":     "sap mm",
+		"module":     "  Materials   Management ",
 		"tcodes":     []string{"/nME22N", "va01", "bogus"},
 		"link":       "https://example.test/incident/1",
 	}))
@@ -152,8 +152,8 @@ func TestKBCreatePersistsAutoIDAndNormalizesFields(t *testing.T) {
 	if got, want := strings.Join(out.KB.TCodes, ","), "ME22N,VA01"; got != want {
 		t.Errorf("tcodes = %q, want %q", got, want)
 	}
-	if out.KB.Module != "MM" {
-		t.Errorf("module = %q, want MM", out.KB.Module)
+	if out.KB.Module != "Materials Management" {
+		t.Errorf("module = %q, want Materials Management (texte libre nettoyé)", out.KB.Module)
 	}
 	if len(out.Duplicates) != 0 {
 		t.Errorf("duplicates = %v, want vide", out.Duplicates)

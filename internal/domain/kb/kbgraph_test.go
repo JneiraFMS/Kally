@@ -124,6 +124,31 @@ func TestBuildGraph(t *testing.T) {
 	}
 }
 
+// TestBuildGraphDropsTagDuplicate : un T-code déjà porté comme tag par la
+// même KB ne crée ni nœud T-code ni arête T-code ; le tag reste le lien.
+func TestBuildGraphDropsTagDuplicate(t *testing.T) {
+	dup, err := NewKB("KB0105716", "erreur", "notes", "créer la vue dans MM01 puis ME22N", "cc_flow", "mm01")
+	if err != nil {
+		t.Fatalf("NewKB(): %v", err)
+	}
+	g := BuildGraph([]KB{dup})
+
+	if _, ok := graphNodeByID(g, "tcode:MM01"); ok {
+		t.Errorf("nœud T-code MM01 présent alors que le tag mm01 existe sur la même KB")
+	}
+	if n, ok := graphNodeByID(g, "tag:mm01"); !ok || n.Kind != GraphNodeTag {
+		t.Errorf("nœud tag mm01 = %+v (ok=%v), want nœud Tag conservé", n, ok)
+	}
+	if n, ok := graphNodeByID(g, "tcode:ME22N"); !ok || n.Kind != GraphNodeTCode {
+		t.Errorf("nœud T-code ME22N = %+v (ok=%v)", n, ok)
+	}
+	for _, l := range g.Links {
+		if l.From == "KB0105716" && l.To == "tcode:MM01" {
+			t.Errorf("arête T-code en double encore présente: %+v", l)
+		}
+	}
+}
+
 // TestBuildGraphVide : aucune KB → graphe vide (listes non nil pour éviter
 // les surprises de template).
 func TestBuildGraphVide(t *testing.T) {

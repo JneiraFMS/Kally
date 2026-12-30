@@ -35,10 +35,6 @@ func PageKBEditWith(currentPath, id string, form FormulaireKB) gomponents.Node {
 
 // kbValues regroupe les valeurs éditables d'une KB, indexées par name.
 func kbValues(k kb.KB) map[string]string {
-	module := kb.NormalizeModule(k.Module)
-	if module == "" {
-		module = strings.TrimPrefix(moduleSAP(k.Tags), "SAP ")
-	}
 	return map[string]string{
 		"id":         k.ID,
 		"erreur":     k.Erreur,
@@ -46,7 +42,7 @@ func kbValues(k kb.KB) map[string]string {
 		"resolution": k.Resolution,
 		"tags":       strings.Join(k.Tags, " "),
 		"titre":      k.Titre,
-		"module":     module,
+		"module":     kb.NormalizeModule(k.Module),
 		"tcodes":     strings.Join(k.TCodes, ", "),
 		"link":       k.Link,
 		"mode":       modeForKB(k),

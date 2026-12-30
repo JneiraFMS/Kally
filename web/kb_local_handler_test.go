@@ -77,9 +77,10 @@ func TestKBLocalHandlerParseReturnsFields(t *testing.T) {
 		Erreur     string   `json:"erreur"`
 		Notes      string   `json:"notes"`
 		Resolution string   `json:"resolution"`
-		Tags       []string `json:"tags"`
-		Module     string   `json:"module"`
-		TCodes     []string `json:"tcodes"`
+		Tags        []string `json:"tags"`
+		Module      string   `json:"module"`
+		ModuleLabel string   `json:"moduleLabel"`
+		TCodes      []string `json:"tcodes"`
 		Title      string   `json:"title"`
 		Excerpt    string   `json:"excerpt"`
 		Fallback   bool     `json:"fallback"`
@@ -92,14 +93,45 @@ func TestKBLocalHandlerParseReturnsFields(t *testing.T) {
 	}
 	// Dérivations : mêmes règles que les cartes serveur (aucune
 	// duplication côté client).
-	if parsed.Module != "SAP MM" {
-		t.Errorf("Parse() module = %q, want SAP MM", parsed.Module)
+	// Module stocké vide : le libellé dérivé des tags est exposé à part,
+	// le champ du formulaire reste vide (pas de persistance implicite).
+	if parsed.Module != "" {
+		t.Errorf("Parse() module = %q, want vide", parsed.Module)
+	}
+	if parsed.ModuleLabel != "MM" {
+		t.Errorf("Parse() moduleLabel = %q, want MM", parsed.ModuleLabel)
 	}
 	if len(parsed.TCodes) != 1 || parsed.TCodes[0] != "ME22N" {
 		t.Errorf("Parse() tcodes = %v, want [ME22N]", parsed.TCodes)
 	}
 	if parsed.Title != "trace" || parsed.Excerpt != "" || parsed.Fallback {
 		t.Errorf("Parse() preview = {title:%q excerpt:%q fallback:%v}, want {trace \"\" false}", parsed.Title, parsed.Excerpt, parsed.Fallback)
+	}
+}
+
+// TestKBLocalHandlerParseFreeModule : un module libre stocké est restitué
+// tel quel (sans préfixe ni repli tags), pour l'affichage et l'édition.
+func TestKBLocalHandlerParseFreeModule(t *testing.T) {
+	h := newTestLocalHandler(newFakeRepo())
+	raw := "---\ntags: [achats]\nmodule: Materials Management\n---\n\n## Notes\nnote\n"
+	req := httptest.NewRequest("POST", "/kb/local/parse", strings.NewReader(raw))
+	req.Header.Set("Content-Type", "text/markdown; charset=utf-8")
+	w := httptest.NewRecorder()
+
+	h.Parse(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("Parse() status = %d (body: %s)", w.Code, w.Body.String())
+	}
+	var parsed struct {
+		Module      string `json:"module"`
+		ModuleLabel string `json:"moduleLabel"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("Parse() JSON: %v", err)
+	}
+	if parsed.Module != "Materials Management" || parsed.ModuleLabel != "Materials Management" {
+		t.Errorf("Parse() module = %q, moduleLabel = %q, want Materials Management", parsed.Module, parsed.ModuleLabel)
 	}
 }
 
@@ -216,15 +248,25 @@ func TestKBLocalHandlerRenderResolvesAgainstSharedIDs(t *testing.T) {
 	}
 }
 
-func TestKBLocalHandlerRenderRejectsEmptyBody(t *testing.T) {
+func TestKBLocalHandlerRenderAcceptsEmptySections(t *testing.T) {
 	h := newTestLocalHandler(newFakeRepo())
 	req := httptest.NewRequest("POST", "/kb/local/render", strings.NewReader(`{"notes":"","resolution":""}`))
 	w := httptest.NewRecorder()
 
 	h.Render(w, req)
 
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("Render(contenu vide) status = %d", w.Code)
+	if w.Code != http.StatusOK {
+		t.Fatalf("Render(sections vides) status = %d (body: %s)", w.Code, w.Body.String())
+	}
+	var response struct {
+		NotesHTML      string `json:"notesHTML"`
+		ResolutionHTML string `json:"resolutionHTML"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+		t.Fatalf("Render(sections vides) JSON: %v", err)
+	}
+	if response.NotesHTML != "" || response.ResolutionHTML != "" {
+		t.Errorf("fragments vides attendus, obtenu notes=%q resolution=%q", response.NotesHTML, response.ResolutionHTML)
 	}
 }
 

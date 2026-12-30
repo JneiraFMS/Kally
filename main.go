@@ -44,6 +44,9 @@ func main() {
 	// Données de navigation (compteurs sidebar, raccourcis tags, palette ⌘K).
 	sidebarHandler := web.NewSidebarHandler(kbApp, journalApp)
 
+	// Page d'aide statique et captures embarquées (GET /aide).
+	helpHandler := web.NewHelpHandler()
+
 	mux := http.NewServeMux()
 
 	// Feuilles de styles et modules JS embarqués (CSS moderne + ES modules
@@ -53,6 +56,9 @@ func main() {
 	// Polices variables self-hosted (Manrope, Plus Jakarta Sans, JetBrains
 	// Mono) : typographie complète sans dépendance réseau.
 	mux.HandleFunc("GET /assets/fonts/{name}", web.ServeFont)
+
+	// Captures embarquées de la page d'aide.
+	mux.HandleFunc("GET /assets/help/{name}", helpHandler.Asset)
 
 	// Données JSON de navigation / palette de commandes.
 	mux.HandleFunc("GET /api/sidebar", sidebarHandler.Data)
@@ -74,6 +80,7 @@ func main() {
 	// Vue Fiches KB (split, grille, tableau) et aide-mémoire SAP.
 	mux.HandleFunc("GET /{$}", kbHandler.Home)
 	mux.HandleFunc("GET /cheatsheet", kbHandler.ShowCheatSheet)
+	mux.HandleFunc("GET /aide", helpHandler.Page)
 
 	// Journal (inspiré Logseq) : une note libre datée, plusieurs entrées.
 	mux.HandleFunc("GET /journal", journalHandler.Page)

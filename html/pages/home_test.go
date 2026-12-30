@@ -50,8 +50,8 @@ func TestPageAccueilStatusCountsAndMetadata(t *testing.T) {
 	if !strings.Contains(html, `data-status-filter="incomplete" aria-pressed="false"><span>À compléter</span><span class="seg-count tabular">1</span>`) {
 		t.Errorf("compteur À compléter incorrect")
 	}
-	// Métadonnées en texte nu : module dérivé, état, date, mono.
-	for _, want := range []string{`SAP MM`, `>Complète<`, `>À compléter<`, `kb-state-complete`, `kb-state-incomplete`, `kb-meta-id`} {
+	// Métadonnées en texte nu : module dérivé sans préfixe, état, date, mono.
+	for _, want := range []string{`>MM<`, `>Complète<`, `>À compléter<`, `kb-state-complete`, `kb-state-incomplete`, `kb-meta-id`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("accueil sans %q", want)
 		}

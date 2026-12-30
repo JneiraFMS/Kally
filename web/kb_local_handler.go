@@ -71,9 +71,10 @@ func (h *KBLocalHandler) Parse(w http.ResponseWriter, r *http.Request) {
 		Erreur     string   `json:"erreur"`
 		Notes      string   `json:"notes"`
 		Resolution string   `json:"resolution"`
-		Tags       []string `json:"tags"`
-		Module     string   `json:"module"`
-		TCodes     []string `json:"tcodes"`
+		Tags        []string `json:"tags"`
+		Module      string   `json:"module"`
+		ModuleLabel string   `json:"moduleLabel"`
+		TCodes      []string `json:"tcodes"`
 		Title      string   `json:"title"`
 		Excerpt    string   `json:"excerpt"`
 		Fallback   bool     `json:"fallback"`
@@ -84,11 +85,12 @@ func (h *KBLocalHandler) Parse(w http.ResponseWriter, r *http.Request) {
 	if parsed.Titre != "" {
 		preview = pages.CardPreview{Title: parsed.Titre, Excerpt: preview.Excerpt}
 	}
+	// module = texte stocké (préremplissage du formulaire d'édition) ;
+	// moduleLabel = libellé affiché (stocké tel quel, sinon repli tags).
 	module := parsed.Module
-	if module == "" {
-		module = pages.ModuleSAPFor(parsed.Tags)
-	} else if len(module) == 2 || len(module) == 3 || len(module) == 4 {
-		module = "SAP " + module
+	moduleLabel := module
+	if moduleLabel == "" {
+		moduleLabel = pages.ModuleSAPFor(parsed.Tags)
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
@@ -99,8 +101,9 @@ func (h *KBLocalHandler) Parse(w http.ResponseWriter, r *http.Request) {
 		Notes:      parsed.Notes,
 		Resolution: parsed.Resolution,
 		Tags:       parsed.Tags,
-		Module:     module,
-		TCodes:     parsed.TCodes,
+		Module:      module,
+		ModuleLabel: moduleLabel,
+		TCodes:      parsed.TCodes,
 		Title:      preview.Title,
 		Excerpt:    preview.Excerpt,
 		Fallback:   preview.Fallback,
@@ -139,8 +142,11 @@ func (h *KBLocalHandler) Render(w http.ResponseWriter, r *http.Request) {
 		writePlainStatus(w, http.StatusBadRequest, "Requête invalide")
 		return
 	}
+	// Une fiche locale sans Notes ni Résolution (par exemple seule la trace
+	// d'erreur est renseignée) est un cas valide : la fiche reste adaptative,
+	// avec des fragments vides — jamais une erreur de rendu.
 	if strings.TrimSpace(req.Notes) == "" && strings.TrimSpace(req.Resolution) == "" {
-		writePlainStatus(w, http.StatusBadRequest, "Contenu vide")
+		writeLocalRender(w, localRenderResponse{})
 		return
 	}
 	known, err := h.app.LocalKnownIDs(r.Context())
@@ -149,14 +155,19 @@ func (h *KBLocalHandler) Render(w http.ResponseWriter, r *http.Request) {
 		writePlainStatus(w, http.StatusInternalServerError, "Rendu impossible")
 		return
 	}
+	writeLocalRender(w, localRenderResponse{
+		NotesHTML:      pages.RenderMarkdownHTML(req.Notes, known),
+		ResolutionHTML: pages.RenderMarkdownHTML(req.Resolution, known),
+	})
+}
+
+// writeLocalRender encode la réponse JSON de /kb/local/render.
+func writeLocalRender(w http.ResponseWriter, response localRenderResponse) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(localRenderResponse{
-		NotesHTML:      pages.RenderMarkdownHTML(req.Notes, known),
-		ResolutionHTML: pages.RenderMarkdownHTML(req.Resolution, known),
-	}); err != nil {
+	if err := enc.Encode(response); err != nil {
 		log.Printf("encode local render: %v", err)
 	}
 }

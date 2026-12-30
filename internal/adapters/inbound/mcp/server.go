@@ -145,7 +145,7 @@ type createInput struct {
 	Resolution string   `json:"resolution,omitempty" jsonschema:"résolution et modèle de réponse en Markdown ; wikilinks [[ID]] autorisés"`
 	Tags       []string `json:"tags,omitempty" jsonschema:"tags de classification (normalisés en minuscules)"`
 	Titre      string   `json:"titre,omitempty" jsonschema:"titre lisible de la fiche"`
-	Module     string   `json:"module,omitempty" jsonschema:"module SAP court (2 à 4 lettres ex. MM SD FI)"`
+	Module     string   `json:"module,omitempty" jsonschema:"module ou domaine libre (ex. Achats, Materials Management, MM)"`
 	TCodes     []string `json:"tcodes,omitempty" jsonschema:"codes de transaction SAP (ex. MM01 VA01)"`
 	Link       string   `json:"link,omitempty" jsonschema:"lien externe (ticket ServiceNow etc.)"`
 }
@@ -157,7 +157,7 @@ type updateInput struct {
 	Resolution *string   `json:"resolution,omitempty" jsonschema:"nouvelle résolution Markdown ; omis = inchangé"`
 	Tags       *[]string `json:"tags,omitempty" jsonschema:"nouveaux tags ; omis = inchangé ; [] efface les tags"`
 	Titre      *string   `json:"titre,omitempty" jsonschema:"nouveau titre ; omis = inchangé"`
-	Module     *string   `json:"module,omitempty" jsonschema:"nouveau module SAP ; omis = inchangé"`
+	Module     *string   `json:"module,omitempty" jsonschema:"nouveau module ou domaine libre ; omis = inchangé"`
 	TCodes     *[]string `json:"tcodes,omitempty" jsonschema:"nouveaux T-codes ; omis = inchangé ; [] efface les T-codes"`
 	Link       *string   `json:"link,omitempty" jsonschema:"nouveau lien externe ; omis = inchangé"`
 }

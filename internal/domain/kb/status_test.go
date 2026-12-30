@@ -24,7 +24,9 @@ func TestNormalizeTCodes(t *testing.T) {
 
 func TestNormalizeModule(t *testing.T) {
 	cases := map[string]string{
-		"SAP MM": "MM", "mm": "MM", "MMM": "MMM", "": "", "M1": "", "OUTILS": "", "SAP": "", " sap ": "",
+		"SAP MM": "SAP MM", "mm": "mm", "MM/PP": "MM/PP", "": "",
+		"  Materials   Management ": "Materials Management", "Achats": "Achats",
+		"SAP": "SAP", " sap ": "sap", "M1": "M1",
 	}
 	for raw, want := range cases {
 		if got := NormalizeModule(raw); got != want {

@@ -6,8 +6,8 @@ import "testing"
 // (bibliothèque locale) doivent retomber exactement sur le comportement
 // des cartes serveur — sinon les deux types de cartes divergent visuellement.
 func TestModuleSAPAndTCodesExports(t *testing.T) {
-	if got := ModuleSAPFor([]string{"mm", "cc_flow"}); got != "SAP MM" {
-		t.Errorf("ModuleSAPFor() = %q, want SAP MM", got)
+	if got := ModuleSAPFor([]string{"mm", "cc_flow"}); got != "MM" {
+		t.Errorf("ModuleSAPFor() = %q, want MM", got)
 	}
 	if got := ModuleSAPFor([]string{"sap", "cc_flow", "po_creation_change"}); got != "" {
 		t.Errorf("ModuleSAPFor(tags non module) = %q, want vide", got)

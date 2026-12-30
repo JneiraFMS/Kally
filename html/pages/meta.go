@@ -7,12 +7,12 @@ import (
 	kb "grz/internal/domain/kb"
 )
 
-// moduleSAP dérive le libellé du module SAP d'une KB depuis ses tags :
-// un tag court purement alphabétique (2-4 lettres) est un code de module
-// (mm, sd, fi…). Le tag générique « sap », les tags de projet (avec
-// underscore), les tags longs et non alphabétiques sont ignorés ; sans
-// module identifiable, la chaîne est vide (rien d'affiché, pas de fausse
-// donnée).
+// moduleSAP dérive un repli de module depuis les tags d'une KB quand le
+// champ Module est vide : un tag court purement alphabétique (2-4 lettres)
+// est un code de module (mm, sd, fi…), rendu en majuscules sans préfixe.
+// Le tag générique « sap », les tags de projet (avec underscore), les tags
+// longs et non alphabétiques sont ignorés ; sans module identifiable, la
+// chaîne est vide (rien d'affiché, pas de fausse donnée).
 func moduleSAP(tags []string) string {
 	for _, tag := range tags {
 		if tag == "sap" || strings.Contains(tag, "_") {
@@ -21,7 +21,7 @@ func moduleSAP(tags []string) string {
 		if len(tag) < 2 || len(tag) > 4 || !tCodeLetters.MatchString(tag) {
 			continue
 		}
-		return "SAP " + strings.ToUpper(tag)
+		return strings.ToUpper(tag)
 	}
 	return ""
 }
@@ -41,6 +41,29 @@ func extractTCodes(text string) []string {
 // Notes + Résolution (l'Erreur est une trace brute, jamais liée).
 func kBTcodes(k kb.KB) []string {
 	return kb.KBTCodes(k)
+}
+
+// displayTCodes retourne les T-codes affichés pour une fiche : ceux de
+// kBTcodes, moins ceux déjà présents comme tag (comparaison insensible à la
+// casse, ex. tag « mm01 » et T-code « MM01 ») pour éviter le doublon à
+// l'écran. Le tag garde son rôle de filtre.
+func displayTCodes(k kb.KB) []string {
+	codes := kBTcodes(k)
+	if len(codes) == 0 {
+		return nil
+	}
+	tags := make(map[string]bool, len(k.Tags))
+	for _, tag := range k.Tags {
+		tags[strings.ToLower(tag)] = true
+	}
+	visible := make([]string, 0, len(codes))
+	for _, code := range codes {
+		if tags[strings.ToLower(code)] {
+			continue
+		}
+		visible = append(visible, code)
+	}
+	return visible
 }
 
 // ModuleSAPFor expose la dérivation module aux adapters (bibliothèque
