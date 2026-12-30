@@ -95,7 +95,7 @@ func firstTagOrNull(k kb.KB) string {
 
 // firstTCodeOrNull : premier T-code, « — » si aucun.
 func firstTCodeOrNull(k kb.KB) string {
-	if codes := kBTcodes(k); len(codes) > 0 {
+	if codes := displayTCodes(k); len(codes) > 0 {
 		return codes[0]
 	}
 	return "—"

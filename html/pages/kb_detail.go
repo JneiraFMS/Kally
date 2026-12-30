@@ -85,13 +85,13 @@ func kbReaderPanel(detail dto.KBDetail) gomponents.Node {
 	for _, tag := range k.Tags {
 		addMeta(A(Href("/?tag="+url.QueryEscape(tag)), Class("tag-link mono"), gomponents.Text(tag)))
 	}
-	for _, code := range kBTcodes(k) {
+	for _, code := range displayTCodes(k) {
 		addMeta(Button(
 			Type("button"),
 			Class("tcode-plain mono"),
 			Data("tcode", code),
-			gomponents.Attr("aria-label", "Copier la commande SAP /n"+code),
-			Span(Class("tcode-chip-label"), gomponents.Text("/n"+code)),
+			gomponents.Attr("aria-label", "Copier le T-code "+code),
+			Span(Class("tcode-chip-label"), gomponents.Text(code)),
 		))
 	}
 	if !k.Modified.IsZero() {

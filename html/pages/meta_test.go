@@ -7,8 +7,8 @@ import (
 	kb "grz/internal/domain/kb"
 )
 
-// TestModuleSAP : le module SAP d'une carte dérive d'un tag court (2-4
-// lettres, normalisé en majuscules avec préfixe SAP) ; les tags de projet
+// TestModuleSAP : le repli module d'une carte dérive d'un tag court (2-4
+// lettres, rendu en majuscules sans préfixe) ; les tags de projet
 // (cc_flow, underscore) et le tag générique « sap » sont ignorés.
 func TestModuleSAP(t *testing.T) {
 	tests := []struct {
@@ -17,16 +17,16 @@ func TestModuleSAP(t *testing.T) {
 		want string
 	}{
 		{"vide", nil, ""},
-		{"un tag module", []string{"mm"}, "SAP MM"},
+		{"un tag module", []string{"mm"}, "MM"},
 		{"tag sap ignoré", []string{"sap"}, ""},
-		{"module après tag sap", []string{"sap", "mm"}, "SAP MM"},
-		{"plusieurs modules : le premier", []string{"mm", "sd", "fi"}, "SAP MM"},
+		{"module après tag sap", []string{"sap", "mm"}, "MM"},
+		{"plusieurs modules : le premier", []string{"mm", "sd", "fi"}, "MM"},
 		{"tag projet ignoré", []string{"cc_flow"}, ""},
 		{"tag projet seul", []string{"cc_flow", "quantite"}, ""},
 		{"long tag ignoré", []string{"materiaux"}, ""},
-		{"sd", []string{"sd"}, "SAP SD"},
-		{"fi", []string{"fi"}, "SAP FI"},
-		{"qm", []string{"qm"}, "SAP QM"},
+		{"sd", []string{"sd"}, "SD"},
+		{"fi", []string{"fi"}, "FI"},
+		{"qm", []string{"qm"}, "QM"},
 	}
 
 	for _, tt := range tests {
@@ -35,6 +35,18 @@ func TestModuleSAP(t *testing.T) {
 				t.Errorf("moduleSAP(%v) = %q, want %q", tt.tags, got, tt.want)
 			}
 		})
+	}
+}
+
+// TestDisplayTCodesDropsTagDuplicates : un T-code dont le tag existe déjà
+// (casse ignorée) n'est pas affiché en double.
+func TestDisplayTCodesDropsTagDuplicates(t *testing.T) {
+	k, err := kb.NewKB("KB-1", "", "notes", "via MM01 puis ME22N", "mm01", "cc_flow")
+	if err != nil {
+		t.Fatalf("NewKB(): %v", err)
+	}
+	if got, want := displayTCodes(k), []string{"ME22N"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("displayTCodes() = %v, want %v", got, want)
 	}
 }
 

@@ -92,13 +92,16 @@ func TestPageKBEditPrefilledReadonlyAndNoLocalToggle(t *testing.T) {
 	for _, want := range []string{
 		`<title>Modifier KB-0001</title>`,
 		`action="/kb/edit"`, `value="KB-0001"`, `readonly`, `input-readonly`,
-		`value="MM"`, `value="ME21N, ME22N"`, `Message d&#39;erreur`,
+		`value="ME21N, ME22N"`, `Message d&#39;erreur`,
 		`Notes`, `Résolution`, `value="mm cc_flow"`, `value="https://example.test/x"`,
 		`data-mode="incident"`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("éditeur modification sans %q", want)
 		}
+	}
+	if strings.Contains(html, `value="MM"`) {
+		t.Errorf("le champ Module ne doit pas être prérempli depuis les tags")
 	}
 	if strings.Contains(html, "kb-local-save") || strings.Contains(html, "data-local-save") {
 		t.Errorf("l'édition d'une fiche partagée ne doit pas proposer l'enregistrement local")
@@ -167,8 +170,11 @@ func readAsset(t *testing.T, name string) string {
 // Garde-fous de compilation du contrat de service (les champs optionnels
 // Titre/Module/TCodes/Link traversent le use case jusqu'au format fichier).
 func TestKBEditorMetadataNormalization(t *testing.T) {
-	if domainkb.NormalizeModule("SAP MM") != "MM" {
-		t.Errorf("NormalizeModule(SAP MM) = %q", domainkb.NormalizeModule("SAP MM"))
+	if got := domainkb.NormalizeModule("  Materials   Management "); got != "Materials Management" {
+		t.Errorf("NormalizeModule(Materials Management) = %q", got)
+	}
+	if got := domainkb.NormalizeModule("SAP MM"); got != "SAP MM" {
+		t.Errorf("NormalizeModule(SAP MM) = %q, want SAP MM (texte libre)", got)
 	}
 	if codes := domainkb.NormalizeTCodes("me21n, /nME22N ME21N"); len(codes) != 2 || codes[0] != "ME21N" || codes[1] != "ME22N" {
 		t.Errorf("NormalizeTCodes() = %v", codes)

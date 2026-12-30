@@ -270,13 +270,19 @@ d'alias). `Erreur` reste une trace brute, jamais liée.
 ### Drawer latéral + métadonnées dérivées (présentation console)
 
 L'accueil suit le canon « console » (Linear/Raycast docs) : métadonnées en
-texte nu (`KB… · SAP MM · 2026-11-04`, zéro pilule), fiche adaptative,
+texte nu (`KB… · Achats · 2026-11-04`, zéro pilule), fiche adaptative,
 vue tableau dense optionnelle et un **drawer slide-over** pour le détail.
 
 - **Métadonnées dérivées** (`html/pages/meta.go` + tests) : `Modified`
   (`kb.KB`, alimenté par `os.Stat` dans `md_repository.go` — rien n'est
-  sérialisé dans le .md, zéro ⇔ date masquée) ; `moduleSAP(tags)` (tag
-  court alphabétique 2-4 lettres → « SAP MM », tag « sap »/projet ignoré) ;
+  sérialisé dans le .md, zéro ⇔ date masquée) ; `moduleSAP(tags)` (repli
+  quand le champ Module est vide : tag court alphabétique 2-4 lettres rendu
+  en majuscules sans préfixe, ex. « MM », tag « sap »/projet ignoré) ;
+  `displayTCodes(k)` filtre les T-codes dont le tag existe déjà (même code
+  insensible à la casse, ex. tag `mm01` + T-code `MM01`) et les affiche sans
+  préfixe `/n` (libellé `MM01` ; copier copie `MM01`) ; `BuildGraph` applique
+  la même règle par fiche (pas de nœud/arête T-code si le tag homonyme
+  existe sur la KB) ;
   `extractTCodes(text)` délègue à `kb.ExtractTCodes` (`internal/domain/kb/tcodes.go`,
   RE2 sans lookahead → frontières vérifiées par `tCodeAtBoundary`, tolère
   le préfixe `/n`, déduplique, borne à 3) ; `kBTcodes(k)` délègue à
@@ -1361,9 +1367,16 @@ Routes servies par `main.go` :
 - **Métadonnées optionnelles KB** : `KB.Titre`, `KB.Module`, `KB.TCodes`,
   `KB.Link` (zero ⇔ absents). `kbfile` les écrit en front matter seulement
   si renseignées (`titre:`, `module:`, `tcodes:`, `link:`) — une fiche
-  historique garde exactement `tags: [...]`. `NormalizeModule`,
-  `NormalizeTCodes`, `KBTCodes` (explicites + extraits, bornés à 3) vivent
-  dans `internal/domain/kb`.
+  historique garde exactement `tags: [...]`. `Module` est un **texte libre**
+  (code SAP court, domaine ou libellé : `MM`, `Achats`,
+  `Materials Management`…) : `NormalizeModule` ne fait que réduire les
+  espaces, ne rejette rien et n'ajoute aucun préfixe ; l'affichage rend le
+  texte tel quel (`moduleKB`), avec repli sur `moduleSAP(tags)` seulement si
+  le champ est vide. Le formulaire d'édition ne préremplit jamais le champ
+  depuis les tags ; côté bibliothèque locale, `/kb/local/parse` expose
+  `module` (texte stocké, pour l'édition) séparément de `moduleLabel`
+  (libellé affiché). `NormalizeModule`, `NormalizeTCodes`, `KBTCodes`
+  (explicites + extraits, bornés à 3) vivent dans `internal/domain/kb`.
 - **Graphe (`/kb/graph`)** : SVG inline rendu serveur (`graphEdges` /
   `graphNodes`, classes `.kg-*` stylées dans `components.css`) + `graph.js` :
   couches `Tags` / `T-codes` / `Liens [[…]]`, recherche de nœud

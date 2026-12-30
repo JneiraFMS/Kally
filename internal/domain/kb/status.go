@@ -29,20 +29,13 @@ func NormalizeTCodes(raw string) []string {
 // ExtractTCodes, ancrée).
 var tCodeExact = regexp.MustCompile(`^[A-Z]{2,4}\d{2}[A-Z]?$`)
 
-// NormalizeModule met en forme un module SAP saisi : préfixe « SAP »
-// retiré, code en majuscules (MM, SD, FI…). Vide si la saisie ne contient
-// aucun code alphabétique de 2 à 4 lettres.
+// NormalizeModule nettoie un module libre saisi (code SAP court, domaine
+// ou libellé : « MM », « Achats », « Materials Management »…) : les espaces
+// de début/fin sont retirés et les espaces internes réduits à un seul, sans
+// changer la casse ni les accents. Aucun texte n'est rejeté ni préfixé.
 func NormalizeModule(raw string) string {
-	module := strings.ToUpper(strings.TrimSpace(raw))
-	module = strings.TrimSpace(strings.TrimPrefix(module, "SAP "))
-	module = strings.TrimSpace(strings.TrimPrefix(module, "SAP"))
-	if len(module) < 2 || len(module) > 4 || !tCodeLettersOnly.MatchString(module) {
-		return ""
-	}
-	return module
+	return strings.Join(strings.Fields(raw), " ")
 }
-
-var tCodeLettersOnly = regexp.MustCompile(`^[A-Z]+$`)
 
 // IsComplete indique qu'une fiche porte les trois sections d'un incident
 // complet : un symptôme, un diagnostic et une résolution.

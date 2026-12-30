@@ -62,18 +62,18 @@ func searchText(k kb.KB) string {
 	if len(k.TCodes) > 0 {
 		parts = append(parts, strings.Join(k.TCodes, " "))
 	}
-	if codes := kBTcodes(k); len(codes) > 0 {
+	if codes := displayTCodes(k); len(codes) > 0 {
 		parts = append(parts, strings.Join(codes, " "))
 	}
 	parts = append(parts, strings.Join(k.Tags, " "))
 	return strings.ToLower(strings.Join(parts, " "))
 }
 
-// moduleKB retourne le module affiché : Module explicite sinon dérivation
-// historique depuis les tags.
+// moduleKB retourne le module affiché : le texte libre saisi tel quel
+// (aucun préfixe ajouté), sinon le repli dérivé des tags.
 func moduleKB(k kb.KB) string {
 	if m := kb.NormalizeModule(k.Module); m != "" {
-		return "SAP " + m
+		return m
 	}
 	return moduleSAP(k.Tags)
 }
@@ -90,7 +90,7 @@ func sortAttrs(k kb.KB) []gomponents.Node {
 		Data("sort-module", strings.ToLower(moduleKB(k))),
 		Data("sort-title", strings.ToLower(titre)),
 		Data("sort-tag", strings.ToLower(firstTagOrNull(k))),
-		Data("sort-tcodes", strings.ToLower(strings.Join(kBTcodes(k), " "))),
+		Data("sort-tcodes", strings.ToLower(strings.Join(displayTCodes(k), " "))),
 		Data("sort-modified", modified),
 	}
 }
@@ -417,7 +417,7 @@ func kbListItem(k kb.KB) gomponents.Node {
 	footer := []gomponents.Node{
 		Span(Class("kb-state kb-state-"+status), gomponents.Text(statusLabel)),
 	}
-	if codes := kBTcodes(k); len(codes) > 0 {
+	if codes := displayTCodes(k); len(codes) > 0 {
 		footer = append(footer, Span(Class("meta-sep"), gomponents.Text("·")), Span(Class("kb-item-tcode mono"), gomponents.Text(codes[0])))
 	}
 	attrs = append(attrs, Span(Class("kb-item-foot"), gomponents.Group(footer)))
@@ -463,7 +463,7 @@ func kbCard(k kb.KB) gomponents.Node {
 			foot = append(foot, Span(Class("kb-card-tag mono"), gomponents.Text(tag)))
 		}
 	}
-	if codes := kBTcodes(k); len(codes) > 0 {
+	if codes := displayTCodes(k); len(codes) > 0 {
 		foot = append(foot, Span(Class("meta-sep"), gomponents.Text("·")), Span(Class("kb-card-tcode mono"), gomponents.Text(strings.Join(codes, " "))))
 	}
 	attrs = append(attrs, Span(Class("kb-card-foot"), gomponents.Group(foot)))

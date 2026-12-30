@@ -43,6 +43,21 @@ func TestMetadataRoundTrip(t *testing.T) {
 	}
 }
 
+// TestModuleFreeTextRoundTrip : le module est un texte libre (domaine,
+// libellé, code) conservé tel quel en front matter, sans préfixe ajouté.
+func TestModuleFreeTextRoundTrip(t *testing.T) {
+	for _, module := range []string{"Achats", "Materials Management", "MM/PP", "SAP MM", "Qualité: défaut"} {
+		item := domainkb.KB{ID: "K", Module: module}
+		raw := Serialize(item)
+		if !strings.Contains(raw, "module: "+module+"\n") {
+			t.Errorf("Serialize(%q) sans la ligne module attendue:\n%s", module, raw)
+		}
+		if back := Parse("K", raw); back.Module != module {
+			t.Errorf("Parse() module = %q, want %q", back.Module, module)
+		}
+	}
+}
+
 // TestLegacyFormatUnchanged : sans métadonnées optionnelles, le front
 // matter reste strictement `tags: [...]`.
 func TestLegacyFormatUnchanged(t *testing.T) {

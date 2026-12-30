@@ -71,15 +71,23 @@ func BuildGraph(kbs []KB) Graph {
 	}
 
 	for _, k := range kbs {
+		tagSet := make(map[string]bool, len(k.Tags))
 		for _, tag := range k.Tags {
 			if tag == "" {
 				continue
 			}
+			tagSet[strings.ToLower(tag)] = true
 			id := "tag:" + tag
 			tagIDs[id] = GraphNode{ID: id, Kind: GraphNodeTag, Label: tag}
 			addLink(GraphLink{From: k.ID, To: id, Kind: GraphEdgeTag})
 		}
 		for _, code := range KBTCodes(k) {
+			// Doublon tag/T-code sur une même fiche (ex. tag « mm01 » et
+			// T-code « MM01 ») : le tag porte déjà le lien, pas de second
+			// nœud T-code ni d'arête en double.
+			if tagSet[strings.ToLower(code)] {
+				continue
+			}
 			id := "tcode:" + code
 			tcodeIDs[id] = GraphNode{ID: id, Kind: GraphNodeTCode, Label: code}
 			addLink(GraphLink{From: k.ID, To: id, Kind: GraphEdgeTCode})

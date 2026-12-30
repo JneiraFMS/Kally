@@ -71,9 +71,10 @@ func (h *KBLocalHandler) Parse(w http.ResponseWriter, r *http.Request) {
 		Erreur     string   `json:"erreur"`
 		Notes      string   `json:"notes"`
 		Resolution string   `json:"resolution"`
-		Tags       []string `json:"tags"`
-		Module     string   `json:"module"`
-		TCodes     []string `json:"tcodes"`
+		Tags        []string `json:"tags"`
+		Module      string   `json:"module"`
+		ModuleLabel string   `json:"moduleLabel"`
+		TCodes      []string `json:"tcodes"`
 		Title      string   `json:"title"`
 		Excerpt    string   `json:"excerpt"`
 		Fallback   bool     `json:"fallback"`
@@ -84,11 +85,12 @@ func (h *KBLocalHandler) Parse(w http.ResponseWriter, r *http.Request) {
 	if parsed.Titre != "" {
 		preview = pages.CardPreview{Title: parsed.Titre, Excerpt: preview.Excerpt}
 	}
+	// module = texte stocké (préremplissage du formulaire d'édition) ;
+	// moduleLabel = libellé affiché (stocké tel quel, sinon repli tags).
 	module := parsed.Module
-	if module == "" {
-		module = pages.ModuleSAPFor(parsed.Tags)
-	} else if len(module) == 2 || len(module) == 3 || len(module) == 4 {
-		module = "SAP " + module
+	moduleLabel := module
+	if moduleLabel == "" {
+		moduleLabel = pages.ModuleSAPFor(parsed.Tags)
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
@@ -99,8 +101,9 @@ func (h *KBLocalHandler) Parse(w http.ResponseWriter, r *http.Request) {
 		Notes:      parsed.Notes,
 		Resolution: parsed.Resolution,
 		Tags:       parsed.Tags,
-		Module:     module,
-		TCodes:     parsed.TCodes,
+		Module:      module,
+		ModuleLabel: moduleLabel,
+		TCodes:      parsed.TCodes,
 		Title:      preview.Title,
 		Excerpt:    preview.Excerpt,
 		Fallback:   preview.Fallback,

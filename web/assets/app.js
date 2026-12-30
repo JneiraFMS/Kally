@@ -477,10 +477,10 @@ function initCopyDelegation() {
 		if (tcodeBtn) {
 			const tcode = tcodeBtn.getAttribute("data-tcode") || "";
 			if (!tcode) return;
-			const original = "/n" + tcode;
+			const original = tcode;
 			const label = tcodeBtn.querySelector(".tcode-chip-label");
 			copyText(original).then(function () {
-				toast("Commande " + original + " copiée", "success");
+				toast("T-code " + original + " copié", "success");
 				flashCopied(tcodeBtn, label, original, 1500);
 			}).catch(function () {
 				toast("Impossible de copier " + original, "error");
@@ -1170,12 +1170,24 @@ function initLocalLibrary() {
 		return Boolean((parsed.erreur || "").trim() && (parsed.notes || "").trim() && (parsed.resolution || "").trim());
 	}
 
+	// T-codes affichés : on masque ceux déjà présents comme tag (doublon
+	// ex. tag « mm01 » + T-code « MM01 »), sans toucher au préremplissage
+	// d'édition qui consomme parsed.tcodes brut.
+	function visibleTCodes(parsed) {
+		const tags = (parsed.tags || []).map(function (tag) {
+			return String(tag).toLowerCase();
+		});
+		return (parsed.tcodes || []).filter(function (code) {
+			return tags.indexOf(String(code).toLowerCase()) === -1;
+		});
+	}
+
 	function setSortAttrs(node, entry) {
 		const tags = entry.parsed.tags || [];
-		const codes = entry.parsed.tcodes || [];
+		const codes = visibleTCodes(entry.parsed);
 		const modified = entry.modified ? Math.floor(new Date(entry.modified).getTime() / 1000) : 0;
 		node.setAttribute("data-sort-id", entry.id.toLowerCase());
-		node.setAttribute("data-sort-module", (entry.parsed.module || "").toLowerCase());
+		node.setAttribute("data-sort-module", (entry.parsed.moduleLabel || "").toLowerCase());
 		node.setAttribute("data-sort-title", (entry.parsed.title || "Sans titre renseigné").toLowerCase());
 		node.setAttribute("data-sort-tag", (tags[0] || "—").toLowerCase());
 		node.setAttribute("data-sort-tcodes", codes.join(" ").toLowerCase());
@@ -1230,9 +1242,9 @@ function initLocalLibrary() {
 	function localMeta(entry) {
 		const meta = el("span", "kb-item-meta");
 		meta.appendChild(el("span", "kb-meta-id", entry.id));
-		if (entry.parsed.module) {
+		if (entry.parsed.moduleLabel) {
 			meta.appendChild(el("span", "meta-sep", "·"));
-			meta.appendChild(el("span", "kb-meta-module", entry.parsed.module));
+			meta.appendChild(el("span", "kb-meta-module", entry.parsed.moduleLabel));
 		}
 		const tags = entry.parsed.tags || [];
 		if (tags.length) {
@@ -1256,7 +1268,7 @@ function initLocalLibrary() {
 		const foot = el("span", "kb-item-foot");
 		const complete = localIsComplete(entry.parsed);
 		foot.appendChild(el("span", "kb-state " + (complete ? "kb-state-complete" : "kb-state-incomplete"), complete ? "Complète" : "À compléter"));
-		const codes = entry.parsed.tcodes || [];
+		const codes = visibleTCodes(entry.parsed);
 		if (codes.length) {
 			foot.appendChild(el("span", "meta-sep", "·"));
 			foot.appendChild(el("span", "kb-item-tcode mono", codes[0]));
@@ -1284,7 +1296,7 @@ function initLocalLibrary() {
 			foot.appendChild(el("span", "meta-sep", "·"));
 			foot.appendChild(el("span", "kb-card-tag mono", tags.join(" · ")));
 		}
-		const codes = entry.parsed.tcodes || [];
+		const codes = visibleTCodes(entry.parsed);
 		if (codes.length) {
 			foot.appendChild(el("span", "meta-sep", "·"));
 			foot.appendChild(el("span", "kb-card-tcode mono", codes.join(" ")));
@@ -1301,13 +1313,13 @@ function initLocalLibrary() {
 		link.href = "/kb/detail?id=" + encodeURIComponent(entry.id) + "#local";
 		tdId.appendChild(link);
 		tr.appendChild(tdId);
-		tr.appendChild(el("td", "td-module", entry.parsed.module || "—"));
+		tr.appendChild(el("td", "td-module", entry.parsed.moduleLabel || "—"));
 		const tdTitle = el("td", "td-title");
 		tdTitle.appendChild(el("div", "truncate", truncateTo(entry.parsed.title || "Sans titre renseigné", 90)));
 		tr.appendChild(tdTitle);
 		const tags = entry.parsed.tags || [];
 		tr.appendChild(el("td", "td-tag mono", tags.length ? tags[0] : "—"));
-		const codes = entry.parsed.tcodes || [];
+		const codes = visibleTCodes(entry.parsed);
 		tr.appendChild(el("td", "td-tcode mono", codes.length ? codes[0] : "—"));
 		const tdDate = el("td", "td-date tabular");
 		const date = dateOf(entry);
@@ -1386,11 +1398,11 @@ function initLocalLibrary() {
 
 	function buildLocalPanel(entry, rendered) {
 		const parsed = entry.parsed;
-		const codes = parsed.tcodes || [];
+		const codes = visibleTCodes(parsed);
 		const panel = el("article", "kb-reader");
 		panel.id = "kb-panel";
 		panel.setAttribute("data-kb-id", entry.id);
-		panel.setAttribute("data-kb-module", parsed.module || "");
+		panel.setAttribute("data-kb-module", parsed.moduleLabel || "");
 
 		const bar = el("div", "kb-reader-bar");
 		const idGroup = el("div", "kb-reader-idgroup");
@@ -1413,9 +1425,9 @@ function initLocalLibrary() {
 		const meta = el("p", "kb-reader-meta");
 		const complete = localIsComplete(parsed);
 		meta.appendChild(el("span", "kb-state " + (complete ? "kb-state-complete" : "kb-state-incomplete"), complete ? "Complète" : "À compléter"));
-		if (parsed.module) {
+		if (parsed.moduleLabel) {
 			meta.appendChild(el("span", "meta-sep", "·"));
-			meta.appendChild(el("span", "", parsed.module));
+			meta.appendChild(el("span", "", parsed.moduleLabel));
 		}
 		(parsed.tags || []).forEach(function (tag) {
 			meta.appendChild(el("span", "meta-sep", "·"));
@@ -1426,7 +1438,8 @@ function initLocalLibrary() {
 			const btn = el("button", "tcode-plain mono");
 			btn.type = "button";
 			btn.setAttribute("data-tcode", code);
-			const label = el("span", "tcode-chip-label", "/n" + code);
+			btn.setAttribute("aria-label", "Copier le T-code " + code);
+			const label = el("span", "tcode-chip-label", code);
 			btn.appendChild(label);
 			meta.appendChild(btn);
 		});
@@ -1607,7 +1620,7 @@ function initLocalLibrary() {
 		}
 		const panel = buildLocalPanel(entry, rendered);
 		if (options.mode === "drawer" && window.nodusDrawer) {
-			window.nodusDrawer.openNode(id, panel, options.trigger || document.activeElement, entry.parsed.module || "");
+			window.nodusDrawer.openNode(id, panel, options.trigger || document.activeElement, entry.parsed.moduleLabel || "");
 			return;
 		}
 		const host = document.getElementById("kb-reader-host");

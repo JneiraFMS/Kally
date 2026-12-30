@@ -21,7 +21,7 @@ func TestPageKBSearchFormAndResults(t *testing.T) {
 		`action="/kb/search"`, `method="get"`, `id="kb-search-q"`, `value="négative"`,
 		`id="kb-search-tag"`, `name="tag"`, `<option value="mm" selected`, `Tous les tags`,
 		`Réinitialiser`, `1 résultat`,
-		`KB-0001`, `SAP MM`, `Erreur`, `<mark class="search-mark">négative</mark>`,
+		`KB-0001`, `>MM<`, `Erreur`, `<mark class="search-mark">négative</mark>`,
 		`class="result-card"`, `class="result-excerpt"`,
 	} {
 		if !strings.Contains(html, want) {
