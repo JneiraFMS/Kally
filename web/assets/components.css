@@ -1833,7 +1833,8 @@
 	user-select: none;
 }
 
-.graph-svg.is-panning {
+.graph-svg.is-panning,
+.graph-svg.is-dragging-node {
 	cursor: grabbing;
 }
 
@@ -1872,6 +1873,25 @@
 	stroke-linejoin: round;
 	font-family: var(--font-mono);
 	pointer-events: none;
+	transition: opacity 150ms var(--ease-settle);
+}
+
+/* Déclutter au zoom d'ensemble : seuls les nœuds majeurs montrent leur
+   libellé ; au survol/sélection, le nœud actif et ses voisins reprennent la
+   parole. Sans JavaScript, aucun attribut de zoom n'est posé : tout reste
+   visible. */
+.graph-svg[data-graph-zoom-level="far"]:not(.has-active) .kg-node:not([data-major="1"]) .kg-label,
+.graph-svg[data-graph-zoom-level].has-active .kg-node.kg-dim .kg-label {
+	opacity: 0;
+}
+
+.kg-node.kg-dragging {
+	cursor: grabbing;
+}
+
+.kg-node.kg-dragging .kg-label {
+	fill: var(--text-hi);
+	font-weight: 600;
 }
 
 .kg-node {

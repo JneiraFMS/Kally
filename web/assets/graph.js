@@ -30,16 +30,20 @@ export function initGraph() {
 	const edges = Array.prototype.slice.call(svg.querySelectorAll("line[data-a]"));
 	const nodeById = new Map();
 	const adjacency = new Map();
+	const edgesByNode = new Map();
 	nodes.forEach(function (node) {
 		const id = node.getAttribute("data-id");
 		nodeById.set(id, node);
 		adjacency.set(id, new Set());
+		edgesByNode.set(id, []);
 	});
 	edges.forEach(function (edge) {
 		const a = edge.getAttribute("data-a");
 		const b = edge.getAttribute("data-b");
 		if (adjacency.has(a)) adjacency.get(a).add(b);
 		if (adjacency.has(b)) adjacency.get(b).add(a);
+		if (edgesByNode.has(a)) edgesByNode.get(a).push(edge);
+		if (edgesByNode.has(b)) edgesByNode.get(b).push(edge);
 	});
 
 	const layers = { tag: true, tcode: true, link: true };
@@ -48,24 +52,94 @@ export function initGraph() {
 	let tx = 0;
 	let ty = 0;
 	let scale = 1;
-	let panMoved = false;
+
+	function numberAttr(element, name, fallback) {
+		const value = parseFloat(element.getAttribute(name));
+		return Number.isFinite(value) ? value : fallback;
+	}
 
 	function nodePoint(node) {
 		const circle = node.querySelector("circle");
 		if (!circle) return { x: 500, y: 500 };
 		return {
-			x: parseFloat(circle.getAttribute("cx")) || 500,
-			y: parseFloat(circle.getAttribute("cy")) || 500,
+			x: numberAttr(circle, "cx", 500),
+			y: numberAttr(circle, "cy", 500),
 		};
+	}
+
+	function labelYFor(kind, y) {
+		if (kind === "kb") return y > 500 ? y + 40 : y - 24;
+		return y > 500 ? y + 30 : y - 18;
+	}
+
+	/* Déplacement manuel d'un nœud : marqueur, forme, libellé et arêtes
+	   incidentes suivent en direct (mêmes règles que le rendu serveur). */
+	function setNodePosition(node, x, y) {
+		const circle = node.querySelector("circle");
+		if (!circle) return;
+		const dx = x - numberAttr(circle, "cx", 500);
+		const dy = y - numberAttr(circle, "cy", 500);
+		Array.prototype.slice.call(node.querySelectorAll("circle")).forEach(function (marker) {
+			marker.setAttribute("cx", x.toFixed(1));
+			marker.setAttribute("cy", y.toFixed(1));
+		});
+		const polygon = node.querySelector("polygon");
+		if (polygon) {
+			const shifted = (polygon.getAttribute("points") || "").trim().split(/\s+/).map(function (pair) {
+				const parts = pair.split(",");
+				const px = parseFloat(parts[0]) + dx;
+				const py = parseFloat(parts[1]) + dy;
+				return px.toFixed(1) + "," + py.toFixed(1);
+			}).join(" ");
+			polygon.setAttribute("points", shifted);
+		}
+		const rect = node.querySelector("rect");
+		if (rect) {
+			rect.setAttribute("x", (numberAttr(rect, "x", 500) + dx).toFixed(1));
+			rect.setAttribute("y", (numberAttr(rect, "y", 500) + dy).toFixed(1));
+		}
+		const label = node.querySelector(".kg-label");
+		if (label) {
+			label.setAttribute("x", x.toFixed(1));
+			label.setAttribute("y", labelYFor(node.getAttribute("data-node-kind"), y).toFixed(1));
+		}
+	}
+
+	function updateIncidentEdges(id) {
+		const list = edgesByNode.get(id) || [];
+		list.forEach(function (edge) {
+			const aNode = nodeById.get(edge.getAttribute("data-a"));
+			const bNode = nodeById.get(edge.getAttribute("data-b"));
+			if (!aNode || !bNode) return;
+			const a = nodePoint(aNode);
+			const b = nodePoint(bNode);
+			edge.setAttribute("x1", a.x.toFixed(1));
+			edge.setAttribute("y1", a.y.toFixed(1));
+			edge.setAttribute("x2", b.x.toFixed(1));
+			edge.setAttribute("y2", b.y.toFixed(1));
+		});
+	}
+
+	function graphPointFromEvent(event) {
+		if (!viewport || !viewport.getScreenCTM || !svg.createSVGPoint) return null;
+		const ctm = viewport.getScreenCTM();
+		if (!ctm) return null;
+		const point = svg.createSVGPoint();
+		point.x = event.clientX;
+		point.y = event.clientY;
+		const located = point.matrixTransform(ctm.inverse());
+		return { x: located.x, y: located.y };
 	}
 
 	/* ---- Transformations (zoom / pan) ---- */
 	function applyTransform() {
-		if (!viewport) return;
-		viewport.setAttribute(
-			"transform",
-			"translate(" + tx + " " + ty + ") translate(500 500) scale(" + scale + ") translate(-500 -500)"
-		);
+		if (viewport) {
+			viewport.setAttribute(
+				"transform",
+				"translate(" + tx + " " + ty + ") translate(500 500) scale(" + scale + ") translate(-500 -500)"
+			);
+		}
+		svg.setAttribute("data-graph-zoom-level", scale < 1.15 ? "far" : "near");
 		if (zoomLevel) zoomLevel.textContent = Math.round(scale * 100) + " %";
 	}
 
@@ -96,8 +170,38 @@ export function initGraph() {
 
 	let panPointer = null;
 	let panStart = null;
+	let panMoved = false;
+	let dragNode = null;
+	let dragPointer = null;
+	let dragStart = null;
+	let dragMoved = false;
+	let suppressClick = false;
+
 	svg.addEventListener("pointerdown", function (event) {
 		if (event.button !== 0 && event.pointerType === "mouse") return;
+		const node = event.target.closest ? event.target.closest(".kg-node") : null;
+		if (node && event.pointerType !== "touch") {
+			const located = graphPointFromEvent(event);
+			if (!located) return;
+			const point = nodePoint(node);
+			dragNode = node;
+			dragPointer = event.pointerId;
+			dragStart = {
+				cx: event.clientX,
+				cy: event.clientY,
+				gx: located.x,
+				gy: located.y,
+				nx: point.x,
+				ny: point.y,
+			};
+			dragMoved = false;
+			try {
+				svg.setPointerCapture(event.pointerId);
+			} catch (error) {
+				void error;
+			}
+			return;
+		}
 		panPointer = event.pointerId;
 		panStart = { x: event.clientX, y: event.clientY, tx: tx, ty: ty };
 		panMoved = false;
@@ -108,6 +212,20 @@ export function initGraph() {
 		}
 	});
 	svg.addEventListener("pointermove", function (event) {
+		if (dragNode && dragPointer === event.pointerId && dragStart) {
+			if (!dragMoved && Math.abs(event.clientX - dragStart.cx) + Math.abs(event.clientY - dragStart.cy) < 4) return;
+			const located = graphPointFromEvent(event);
+			if (!located) return;
+			dragMoved = true;
+			suppressClick = true;
+			svg.classList.add("is-dragging-node");
+			dragNode.classList.add("kg-dragging");
+			const x = Math.min(968, Math.max(32, dragStart.nx + (located.x - dragStart.gx)));
+			const y = Math.min(968, Math.max(32, dragStart.ny + (located.y - dragStart.gy)));
+			setNodePosition(dragNode, x, y);
+			updateIncidentEdges(dragNode.getAttribute("data-id"));
+			return;
+		}
 		if (panPointer !== event.pointerId || !panStart) return;
 		const dx = event.clientX - panStart.x;
 		const dy = event.clientY - panStart.y;
@@ -120,7 +238,29 @@ export function initGraph() {
 		ty = panStart.ty + dy * unit;
 		applyTransform();
 	});
-	function endPan(event) {
+	function endPointer(event) {
+		if (dragNode && dragPointer === event.pointerId) {
+			try {
+				svg.releasePointerCapture(event.pointerId);
+			} catch (error) {
+				void error;
+			}
+			svg.classList.remove("is-dragging-node");
+			dragNode.classList.remove("kg-dragging");
+			const movedNode = dragMoved;
+			dragNode = null;
+			dragPointer = null;
+			dragStart = null;
+			dragMoved = false;
+			if (movedNode) {
+				window.setTimeout(function () {
+					suppressClick = false;
+				}, 0);
+			} else {
+				suppressClick = false;
+			}
+			return;
+		}
 		if (panPointer !== event.pointerId) return;
 		try {
 			svg.releasePointerCapture(event.pointerId);
@@ -134,8 +274,11 @@ export function initGraph() {
 			panMoved = false;
 		}, 0);
 	}
-	svg.addEventListener("pointerup", endPan);
-	svg.addEventListener("pointercancel", endPan);
+	svg.addEventListener("pointerup", endPointer);
+	svg.addEventListener("pointercancel", endPointer);
+	svg.addEventListener("dragstart", function (event) {
+		event.preventDefault();
+	});
 
 	/* ---- Couches ---- */
 	function applyLayers() {
@@ -175,6 +318,7 @@ export function initGraph() {
 	/* ---- Surlignage & inspecteur ---- */
 	function applyHighlight() {
 		const active = hoverId || selectedId;
+		svg.classList.toggle("has-active", Boolean(active));
 		const connected = active ? adjacency.get(active) : null;
 		nodes.forEach(function (node) {
 			const id = node.getAttribute("data-id");
@@ -299,7 +443,7 @@ export function initGraph() {
 	});
 
 	svg.addEventListener("click", function (event) {
-		if (panMoved) return;
+		if (panMoved || suppressClick) return;
 		const node = event.target.closest ? event.target.closest(".kg-node") : null;
 		if (!node) return;
 		const id = node.getAttribute("data-id");
