@@ -1231,7 +1231,7 @@ web/assets/components.css  # boutons, champs, segmentés, vues KB, lecteur, édi
 web/assets/app.js          # entrée ES module : thème, sidebar mobile, palette ⌘K, raccourci ?, toasts, copie, confirmation inline, collage images, FSA local
 web/assets/kb.js           # filtres multi-critères, tri, Split/Grille/Tableau, lecteur /kb/panel, tiroir
 web/assets/editor.js       # éditeur unifié Incident/Note, onglets Édition/Aperçu, rendu Markdown serveur
-web/assets/graph.js        # graphe SVG : couches, recherche, pan/zoom, voisinage, inspecteur
+web/assets/graph.js        # graphe SVG : couches, recherche, pan/zoom, glisser un nœud, libellés au zoom, voisinage, inspecteur
 web/assets/journal.js      # composeur (type segmenté, sélecteur multi-KB), filtres d'historique
 web/assets/cheatsheet.js   # aide-mémoire SAP : onglets catégories + recherche instantanée
 web/assets/help/*.webp     # captures embarquées de la page d'aide (WebP, thème sombre, 1200 px de large)
@@ -1378,13 +1378,26 @@ Routes servies par `main.go` :
   (libellé affiché). `NormalizeModule`, `NormalizeTCodes`, `KBTCodes`
   (explicites + extraits, bornés à 3) vivent dans `internal/domain/kb`.
 - **Graphe (`/kb/graph`)** : SVG inline rendu serveur (`graphEdges` /
-  `graphNodes`, classes `.kg-*` stylées dans `components.css`) + `graph.js` :
-  couches `Tags` / `T-codes` / `Liens [[…]]`, recherche de nœud
-  (`#graph-search` + `#graph-suggestions`), zoom boutons/molette, pan
-  pointeur, surlignage des voisins (`.kg-dim` = `opacity: .2`, `.kg-hot`),
-  double-clic KB → fiche, tag → `/?tag=…`, T-code → `/kb/search?q=…`,
-  inspecteur 320px (`#graph-inspection` : compteurs, détail, action, voisins
-  cliquables), paramètre `?node=ID` pour focaliser un nœud.
+  `graphNodes`, classes `.kg-*` stylées dans `components.css`) ; layout
+  **force-directed déterministe** dans `html/pages/kb_graph_layout.go`
+  (`graphLayout` : répulsion entre nœuds, attraction le long des arêtes,
+  gravité centrale, résolution des collisions, positions bornées au viewBox,
+  aucun aléa non seedé — rendu identique sans JS, testé par
+  `kb_graph_layout_test.go`). La taille des marqueurs suit le degré
+  (`graphNodePos.Extent`) et les nœuds les plus connectés portent
+  `data-major="1"`. `graph.js` : couches `Tags` / `T-codes` / `Liens [[…]]`,
+  recherche de nœud (`#graph-search` + `#graph-suggestions`), zoom
+  boutons/molette, pan pointeur, **déplacement manuel d'un nœud** (glisser
+  souris/stylet : marqueur, forme, libellé et arêtes incidentes suivent en
+  direct ; le clic n'est pas déclenché après un glissement ; le tactile reste
+  dédié au pan), libellés déclutterés au zoom d'ensemble
+  (`data-graph-zoom-level="far"` posé sur le SVG : seuls les nœuds
+  `data-major="1"` et le voisinage actif affichent leur label, tout reste
+  visible sans JS), surlignage des voisins (`.kg-dim` = `opacity: .2`,
+  `.kg-hot`), double-clic KB → fiche, tag → `/?tag=…`, T-code →
+  `/kb/search?q=…`, inspecteur 320px (`#graph-inspection` : compteurs,
+  détail, action, voisins cliquables), paramètre `?node=ID` pour focaliser
+  un nœud.
 - **Journal (`/journal`)** : `journal.js` pilote le composeur (type segmenté
   Note/Résolu/À suivre vers l'input caché `kind`, sélecteur multi-KB
   déployable `data-kb-multiselect` avec recherche et cases `name="kb"`) et

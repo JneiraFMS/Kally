@@ -1,7 +1,6 @@
 package pages
 
 import (
-	"math"
 	"net/url"
 	"strconv"
 	"strings"
@@ -11,83 +10,6 @@ import (
 	"maragu.dev/gomponents"
 	. "maragu.dev/gomponents/html"
 )
-
-const (
-	graphCenterX     = 500.0
-	graphCenterY     = 500.0
-	graphRadius      = 380.0
-	graphTagRadius   = 250.0
-	graphTCodeRadius = 130.0
-)
-
-// graphNodePos place un nœud du graphe dans le viewBox SVG, avec son
-// détail d'inspection.
-type graphNodePos struct {
-	Node   kb.GraphNode
-	X      float64
-	Y      float64
-	Detail string
-}
-
-// graphLayout place les nœuds du graphe : KB sur le cercle principal, tags
-// sur un anneau intérieur, T-codes sur un anneau plus serré.
-func graphLayout(graph kb.Graph, kbs []kb.KB) ([]graphNodePos, map[string]graphNodePos) {
-	byID := make(map[string]kb.KB, len(kbs))
-	for _, k := range kbs {
-		byID[k.ID] = k
-	}
-
-	linked := map[string][]string{}
-	for _, link := range graph.Links {
-		if link.Kind == kb.GraphEdgeTag || link.Kind == kb.GraphEdgeTCode {
-			linked[link.To] = append(linked[link.To], link.From)
-		}
-	}
-
-	groups := map[kb.GraphNodeKind][]kb.GraphNode{
-		kb.GraphNodeKB:    {},
-		kb.GraphNodeTag:   {},
-		kb.GraphNodeTCode: {},
-	}
-	for _, n := range graph.Nodes {
-		groups[n.Kind] = append(groups[n.Kind], n)
-	}
-
-	positions := make([]graphNodePos, 0, len(graph.Nodes))
-	posOf := make(map[string]graphNodePos, len(graph.Nodes))
-
-	place := func(nodes []kb.GraphNode, radius float64, detail func(kb.GraphNode) string) {
-		if len(nodes) == 0 {
-			return
-		}
-		for i, n := range nodes {
-			angle := 2 * math.Pi * float64(i) / float64(len(nodes))
-			p := graphNodePos{
-				Node:   n,
-				X:      graphCenterX + radius*math.Cos(angle),
-				Y:      graphCenterY + radius*math.Sin(angle),
-				Detail: detail(n),
-			}
-			positions = append(positions, p)
-			posOf[n.ID] = p
-		}
-	}
-
-	place(groups[kb.GraphNodeKB], graphRadius, func(n kb.GraphNode) string {
-		if k, ok := byID[n.ID]; ok {
-			return nodeTooltip(k, n.ID)
-		}
-		return n.ID
-	})
-	place(groups[kb.GraphNodeTag], graphTagRadius, func(n kb.GraphNode) string {
-		return relatedGraphDetail("Tag "+n.Label, linked[n.ID])
-	})
-	place(groups[kb.GraphNodeTCode], graphTCodeRadius, func(n kb.GraphNode) string {
-		return relatedGraphDetail("T-code "+n.Label, linked[n.ID])
-	})
-
-	return positions, posOf
-}
 
 func relatedGraphDetail(head string, ids []string) string {
 	switch len(ids) {
@@ -191,7 +113,7 @@ func PageKBGraph(currentPath string, kbs []kb.KB) gomponents.Node {
 						),
 					),
 					graphLegend(),
-					P(Class("graph-hint"), gomponents.Text("Un point par KB, un losange par tag partagé, un carré par T-code ; une ligne par tag porté, T-code utilisé ou lien [[…]] explicite (pointillé). Glissez pour déplacer le graphe, molette ou boutons pour zoomer.")),
+					P(Class("graph-hint"), gomponents.Text("Un point par KB, un losange par tag partagé, un carré par T-code ; une ligne par tag porté, T-code utilisé ou lien [[…]] explicite (pointillé). Glissez un nœud pour le déplacer, le fond pour déplacer le graphe, molette ou boutons pour zoomer ; zoomez pour révéler les libellés.")),
 				),
 				graphInspector(len(kbs), tagCount, tcodeCount, linkCount),
 			),
@@ -297,16 +219,14 @@ func graphNodes(positions []graphNodePos) []gomponents.Node {
 }
 
 func graphKBNode(p graphNodePos) gomponents.Node {
-	labelY := p.Y - 24
-	if p.Y > 500 {
-		labelY = p.Y + 40
-	}
+	labelY := kbLabelY(p)
 	href := "/kb/detail?id=" + url.QueryEscape(p.Node.ID)
 	return gomponents.El("a",
 		gomponents.Attr("href", href),
 		gomponents.Attr("class", "kg-node kg-node-kb"),
 		gomponents.Attr("data-id", p.Node.ID),
 		gomponents.Attr("data-node-kind", string(kb.GraphNodeKB)),
+		gomponents.If(p.Major, gomponents.Attr("data-major", "1")),
 		gomponents.Attr("data-label", p.Node.Label),
 		gomponents.Attr("data-detail", p.Detail),
 		gomponents.Attr("data-action-href", href),
@@ -319,7 +239,7 @@ func graphKBNode(p graphNodePos) gomponents.Node {
 		),
 		gomponents.El("circle",
 			gomponents.Attr("cx", f(p.X)), gomponents.Attr("cy", f(p.Y)),
-			gomponents.Attr("r", "8"),
+			gomponents.Attr("r", f(p.Extent)),
 			gomponents.Attr("class", "kg-dot"),
 		),
 		gomponents.El("text",
@@ -334,14 +254,16 @@ func graphKBNode(p graphNodePos) gomponents.Node {
 
 func graphTagNode(p graphNodePos) gomponents.Node {
 	labelY := minorLabelY(p)
-	points := f(p.X) + "," + f(p.Y-10) + " " +
-		f(p.X+10) + "," + f(p.Y) + " " +
-		f(p.X) + "," + f(p.Y+10) + " " +
-		f(p.X-10) + "," + f(p.Y)
+	e := p.Extent
+	points := f(p.X) + "," + f(p.Y-e) + " " +
+		f(p.X+e) + "," + f(p.Y) + " " +
+		f(p.X) + "," + f(p.Y+e) + " " +
+		f(p.X-e) + "," + f(p.Y)
 	return gomponents.El("g",
 		gomponents.Attr("class", "kg-node kg-node-tag"),
 		gomponents.Attr("data-id", p.Node.ID),
 		gomponents.Attr("data-node-kind", string(kb.GraphNodeTag)),
+		gomponents.If(p.Major, gomponents.Attr("data-major", "1")),
 		gomponents.Attr("data-label", p.Node.Label),
 		gomponents.Attr("data-detail", p.Detail),
 		gomponents.Attr("data-action-href", "/?tag="+url.QueryEscape(p.Node.Label)),
@@ -371,10 +293,12 @@ func graphTagNode(p graphNodePos) gomponents.Node {
 
 func graphTCodeNode(p graphNodePos) gomponents.Node {
 	labelY := minorLabelY(p)
+	e := p.Extent
 	return gomponents.El("g",
 		gomponents.Attr("class", "kg-node kg-node-tcode"),
 		gomponents.Attr("data-id", p.Node.ID),
 		gomponents.Attr("data-node-kind", string(kb.GraphNodeTCode)),
+		gomponents.If(p.Major, gomponents.Attr("data-major", "1")),
 		gomponents.Attr("data-label", p.Node.Label),
 		gomponents.Attr("data-detail", p.Detail),
 		gomponents.Attr("data-action-href", "/kb/search?q="+url.QueryEscape(p.Node.Label)),
@@ -389,8 +313,8 @@ func graphTCodeNode(p graphNodePos) gomponents.Node {
 			gomponents.Attr("fill", "transparent"),
 		),
 		gomponents.El("rect",
-			gomponents.Attr("x", f(p.X-8)), gomponents.Attr("y", f(p.Y-8)),
-			gomponents.Attr("width", "16"), gomponents.Attr("height", "16"),
+			gomponents.Attr("x", f(p.X-e)), gomponents.Attr("y", f(p.Y-e)),
+			gomponents.Attr("width", f(2*e)), gomponents.Attr("height", f(2*e)),
 			gomponents.Attr("class", "kg-square"),
 		),
 		gomponents.El("text",
@@ -403,11 +327,20 @@ func graphTCodeNode(p graphNodePos) gomponents.Node {
 	)
 }
 
-func minorLabelY(p graphNodePos) float64 {
-	if p.Y > 500 {
-		return p.Y + 26
+// kbLabelY place le libellé d'une KB au-dessus ou en dessous du nœud selon
+// sa position verticale (miroir exact de graph.js pour le déplacement).
+func kbLabelY(p graphNodePos) float64 {
+	if p.Y > graphCenterY {
+		return p.Y + 40
 	}
-	return p.Y - 16
+	return p.Y - 24
+}
+
+func minorLabelY(p graphNodePos) float64 {
+	if p.Y > graphCenterY {
+		return p.Y + 30
+	}
+	return p.Y - 18
 }
 
 // nodeTooltip construit le tooltip d'une KB : ID, erreur, tags.
