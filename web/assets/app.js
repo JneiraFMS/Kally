@@ -919,10 +919,70 @@ function initPalette() {
 /* --------------------------------------------------------------------------
    Barre latérale : compteurs, raccourcis de tags
    -------------------------------------------------------------------------- */
+const SIDEBAR_TOP_TAGS = 8;
+
+/* collapsedSidebarTags garde les tags les plus fréquents (déjà triés par
+   l'API) et place en tête un tag actif hors du top pour que le filtre
+   reste visible sans défilement. */
+function collapsedSidebarTags(tags, activeTags) {
+	const top = tags.slice(0, SIDEBAR_TOP_TAGS);
+	const topNames = new Set(top.map(function (tag) { return tag.name; }));
+	const activeExtras = tags.filter(function (tag) {
+		return activeTags.includes(tag.name) && !topNames.has(tag.name);
+	});
+	return activeExtras.concat(top);
+}
+
+function sidebarTagLink(tag, activeTags) {
+	const link = el("a", "tag-shortcut");
+	link.href = "/?tag=" + encodeURIComponent(tag.name);
+	link.title = tag.name;
+	if (activeTags.includes(tag.name)) {
+		link.setAttribute("aria-current", "page");
+	}
+	link.appendChild(el("span", "tag-shortcut-name", tag.name));
+	link.appendChild(el("span", "nav-count tabular", String(tag.count)));
+	return link;
+}
+
 function initSidebarData() {
 	const tagsHost = qs("[data-sidebar-tags]");
 	const navKB = qs('[data-nav-count="kb"]');
 	const navJournal = qs('[data-nav-count="journal"]');
+	let tagsExpanded = false;
+
+	function renderTags(payload, activeTags, untaggedActive, focusToggle) {
+		tagsHost.replaceChildren();
+		const allTags = payload.tags || [];
+		const list = el("div", "sidebar-tags-list");
+		list.id = "sidebar-tags-list";
+		const visible = tagsExpanded ? allTags : collapsedSidebarTags(allTags, activeTags);
+		visible.forEach(function (tag) {
+			list.appendChild(sidebarTagLink(tag, activeTags));
+		});
+		if (payload.untaggedCount > 0) {
+			const link = el("a", "tag-shortcut");
+			link.href = "/?sans_tag=1";
+			if (untaggedActive) link.setAttribute("aria-current", "page");
+			link.appendChild(el("span", "tag-shortcut-name", "Sans tag"));
+			link.appendChild(el("span", "nav-count tabular", String(payload.untaggedCount)));
+			list.appendChild(link);
+		}
+		tagsHost.appendChild(list);
+		if (allTags.length > SIDEBAR_TOP_TAGS) {
+			const toggle = el("button", "tag-more", tagsExpanded ? "Réduire les tags" : "Tous les tags (" + allTags.length + ")");
+			toggle.type = "button";
+			toggle.dataset.tagMore = "1";
+			toggle.setAttribute("aria-expanded", tagsExpanded ? "true" : "false");
+			toggle.setAttribute("aria-controls", "sidebar-tags-list");
+			toggle.addEventListener("click", function () {
+				tagsExpanded = !tagsExpanded;
+				renderTags(payload, activeTags, untaggedActive, true);
+			});
+			tagsHost.appendChild(toggle);
+			if (focusToggle) toggle.focus();
+		}
+	}
 
 	function update(payload) {
 		if (!payload) return;
@@ -935,25 +995,7 @@ function initSidebarData() {
 		const params = new URLSearchParams(window.location.search);
 		const activeTags = params.getAll("tag");
 		const untaggedActive = params.get("sans_tag") === "1";
-		tagsHost.replaceChildren();
-		(payload.tags || []).forEach(function (tag) {
-			const link = el("a", "tag-shortcut");
-			link.href = "/?tag=" + encodeURIComponent(tag.name);
-			if (activeTags.length === 1 && activeTags[0] === tag.name) {
-				link.setAttribute("aria-current", "page");
-			}
-			link.appendChild(el("span", "tag-shortcut-name", tag.name));
-			link.appendChild(el("span", "nav-count tabular", String(tag.count)));
-			tagsHost.appendChild(link);
-		});
-		if (payload.untaggedCount > 0) {
-			const link = el("a", "tag-shortcut");
-			link.href = "/?sans_tag=1";
-			if (untaggedActive) link.setAttribute("aria-current", "page");
-			link.appendChild(el("span", "tag-shortcut-name", "Sans tag"));
-			link.appendChild(el("span", "nav-count tabular", String(payload.untaggedCount)));
-			tagsHost.appendChild(link);
-		}
+		renderTags(payload, activeTags, untaggedActive, false);
 	}
 
 	if (window.nodusSidebarData) {

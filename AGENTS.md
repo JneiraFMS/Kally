@@ -1231,8 +1231,15 @@ Routes servies par `main.go` :
 - Sidebar : marque Nodus (SVG `currentColor` + losange accent), déclencheur
   `Rechercher… ⌘K`, navigation (`Fiches KB` compteur, `Graphe`, `Journal`
   compteur, `Aide-mémoire SAP`, `Aide`, `aria-current="page"`), raccourcis de tags
-  (`#sidebar-tags` rempli depuis `/api/sidebar`, compteurs mono tabular),
-  `Dossier local` (FSA, `data-local-block`), bascule de thème en pied.
+  (`#sidebar-tags` rempli depuis `/api/sidebar`, compteurs mono tabular) :
+  plafonnés aux 8 tags les plus fréquents (`SIDEBAR_TOP_TAGS`) + tag actif
+  éventuel, bouton « Tous les tags (N) » / « Réduire les tags »
+  (`aria-expanded`, `aria-controls`) pour dévoiler la liste complète dans
+  `.sidebar-tags-list` qui défile en interne (`min-height` borné) afin de
+  garder la navigation et le pied de sidebar visibles ; noms longs tronqués
+  par ellipsis (`.tag-shortcut-name`, `title` au survol), filtre multi-tags
+  actif reconnu (`activeTags.includes`) ; `Dossier local` (FSA,
+  `data-local-block`), bascule de thème en pied.
 - Topbar unique sticky `56px` : bouton menu mobile, fil d'Ariane
   `Nodus / <Vue> / <Sous-écran éventuel> / <Tag éventuel>`, icônes
   recherche/thème sur mobile, **un seul** CTA primaire `+ Nouvelle fiche`
